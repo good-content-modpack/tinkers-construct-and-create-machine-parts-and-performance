@@ -40,7 +40,6 @@ public final class ManufacturingMod {
                 event.enqueueWork(com.goodcontent.machineparts.integration.diesel.DieselSchematic::register));
         if (loaded.isLoaded("compressedcreativity")) com.goodcontent.machineparts.integration.compressed.CompressedVariant.register();
         if (loaded.isLoaded("heat_pipes")) com.goodcontent.machineparts.integration.industrialheat.IndustrialHeatBridge.register();
-        if (loaded.isLoaded("vs_clockwork")) com.goodcontent.machineparts.integration.clockwork.ClockworkPlacement.register();
         if (loaded.isLoaded("create"))
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.addGenericListener(com.simibubi.create.content.kinetics.drill.DrillBlockEntity.class,
                 com.goodcontent.machineparts.integration.create.CreateManufacturing::attach);

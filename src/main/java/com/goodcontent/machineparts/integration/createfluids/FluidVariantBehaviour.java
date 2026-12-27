@@ -34,7 +34,12 @@ public final class FluidVariantBehaviour extends BlockEntityBehaviour {
     @Override public BehaviourType<?> getType() { return TYPE; }
     public String outputId() {
         String id = ForgeRegistries.BLOCKS.getKey(blockEntity.getBlockState().getBlock()).toString();
-        return id.equals("create:glass_fluid_pipe") || id.equals("create:encased_fluid_pipe") ? "create:fluid_pipe" : id;
+        return isPipeBlock(blockEntity.getBlockState()) ? "create:fluid_pipe" : id;
+    }
+    public static boolean isPipeBlock(net.minecraft.world.level.block.state.BlockState state) {
+        var id = ForgeRegistries.BLOCKS.getKey(state.getBlock());
+        return id != null && (id.toString().equals("create:fluid_pipe") || id.toString().equals("create:glass_fluid_pipe")
+            || id.toString().equals("create:encased_fluid_pipe"));
     }
     @Override public void read(CompoundTag tag, boolean client) {
         raw = null;

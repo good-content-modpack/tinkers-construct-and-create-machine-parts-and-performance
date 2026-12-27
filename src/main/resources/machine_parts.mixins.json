@@ -13,7 +13,7 @@
     "CreateActorsBlockEntityMixin", "CreateActorsMovementMixin$Plough", "CreateActorsMovementMixin$Roller",
     "CreateActorsPlacementMixin", "CreateActorsPloughBlockMixin", "CreateActorsSchematicMixin",
     "CreatebulkCrushingControllerMixin", "CreatebulkEjectorMixin", "CreatebulkEjectorStressMixin", "CreatebulkSteamShaftMixin",
-    "createfluids.FluidCapacityMixins$TankSegmentAccess", "createfluids.FluidCapacityMixins$BasinCapacity",
+    "createfluids.FluidCapacityMixins$TankSegmentCapacity", "createfluids.FluidCapacityMixins$BasinCapacity",
     "createfluids.FluidCapacityMixins$TankCapacity", "createfluids.FluidTransferMixins$Spout",
     "createfluids.FluidTransferMixins$Drain", "createfluids.FluidTransferMixins$Hose",
     "createfluids.FluidTransferMixins$Valve", "createfluids.FluidTransferMixins$MatchingStress",
@@ -61,7 +61,7 @@
     "ClockworkItemApplicationMixin", "ClockworkDeployerRecipeMixin", "ClockworkGasEngineConversionMixin", "ClockworkNozzleResponseMixin",
     "ClockworkThrusterResponseMixin", "ClockworkCopterBearingMixin",
     "eureka.EurekaEngineBlockEntityMixin", "eureka.EurekaEnginePlacementMixin",
-    "precisionquarry.PrecisionQuarryInscriberMixin", "precisionquarry.PrecisionQuarryRatBlockMixin",
+    "precisionquarry.PrecisionQuarryInscriberMixin", "precisionquarry.PrecisionQuarryInscriberExportMixin", "precisionquarry.PrecisionQuarryRatBlockMixin",
     "precisionquarry.PrecisionQuarryRatGoalMixin", "precisionquarry.PrecisionQuarrySmasherEntityMixin",
     "precisionquarry.PrecisionQuarrySmasherItemMixin"
   ],

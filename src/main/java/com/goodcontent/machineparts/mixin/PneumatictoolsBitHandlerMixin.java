@@ -18,8 +18,9 @@ public abstract class PneumatictoolsBitHandlerMixin {
     @Inject(method = "<init>", at = @At("RETURN"), remap = false)
     private void betterManufacturing$read(ItemStack stack, CallbackInfo ci) {
         if (PneumatictoolsRuntime.hasPhysicalHead(stack)) return;
-        ItemStack bit = PneumatictoolsRuntime.readStoredBit(stack);
-        if (!bit.isEmpty()) ((JackHammerItem.DrillBitHandler)(Object)this).setStackInSlot(0, bit);
+        var handler = (JackHammerItem.DrillBitHandler)(Object)this;
+        ItemStack bit = PneumatictoolsRuntime.readStoredBit(stack, handler.getStackInSlot(0));
+        if (!bit.isEmpty()) handler.setStackInSlot(0, bit);
     }
 
     @Inject(method = "save", at = @At("RETURN"), remap = false)

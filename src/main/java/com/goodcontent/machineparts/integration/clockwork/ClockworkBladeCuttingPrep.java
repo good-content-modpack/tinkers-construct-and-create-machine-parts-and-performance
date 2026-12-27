@@ -5,6 +5,7 @@ import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.goodcontent.machineparts.recipe.ManufacturingRecipes;
 import com.goodcontent.machineparts.recipe.PartSettings;
 import com.google.gson.JsonObject;
+import com.simibubi.create.content.kinetics.saw.CuttingRecipe;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -19,6 +20,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.CustomRecipe;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -92,12 +94,33 @@ public final class ClockworkBladeCuttingPrep extends CustomRecipe {
         var result = new ArrayList<MachineSettings>(expected);
         for (int i = 0; i < expected; i++) {
             var holder = new CompoundTag();
-            holder.put(SettingsNbt.KEY, saved.getCompound(i).copy());
+            holder.put(SettingsNbt.KEY, saved.getCompound(i)); // SettingsNbt validates first and reads without mutation.
             var rating = SettingsNbt.read(holder, output);
             if (rating == null || !rating.properties().keySet().equals(java.util.Set.of("actuator_response"))) return List.of();
             result.add(rating);
         }
         return List.copyOf(result);
+    }
+
+    /** This runs at recipe selection, before the native saw clears the input inventory. */
+    public static boolean acceptsSawRecipe(ItemStack source, Recipe<?> recipe) {
+        String output = outputFor(recipe);
+        if (output == null) return !source.hasTag() || !source.getTag().contains(MARKER);
+        if (!(recipe instanceof CuttingRecipe cutting)) return false;
+        var settings = paidSettings(source, output);
+        var results = cutting.getRollableResults();
+        if (settings.isEmpty() || results.size() != 1 || !cutting.getFluidResults().isEmpty()) return false;
+        var result = results.get(0);
+        return result.getChance() == 1f && result.getStack().getCount() == settings.size()
+            && output.equals(id(result.getStack()));
+    }
+
+    public static String outputFor(Recipe<?> recipe) {
+        return switch (recipe.getId().toString()) {
+            case "vs_clockwork:cutting/propeller_blade" -> "vs_clockwork:propeller_blade";
+            case "vs_clockwork:cutting/wide_propeller_blade" -> "vs_clockwork:wide_propeller_blade";
+            default -> null;
+        };
     }
 
     private static String id(ItemStack stack) { return String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem())); }

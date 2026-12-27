@@ -41,6 +41,7 @@ public final class SteamVariantBehaviour extends BlockEntityBehaviour {
     @Override public boolean isSafeNBT() { return true; }
     @Override public void writeSafe(CompoundTag tag) { if (raw != null) tag.put(SettingsNbt.KEY, raw.copy()); }
     public MachineSettings settings() { return settings; }
+    public boolean hasRecord() { return raw != null; }
     public ItemStack item() {
         var stack = new ItemStack(blockEntity.getBlockState().getBlock());
         writeSafe(stack.getOrCreateTag()); return stack;

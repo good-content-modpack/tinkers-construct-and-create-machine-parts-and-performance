@@ -2,6 +2,7 @@ package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.integration.pneupressure.PneupressureBuild;
 import com.goodcontent.machineparts.integration.pneupressure.PneupressureFuelCost;
+import com.goodcontent.machineparts.persistence.BoundedNbt;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -21,7 +22,9 @@ public abstract class PneupressureLootMixin {
     @Inject(method = "getDrops", at = @At("RETURN"), cancellable = true)
     private void pneupressure$drops(LootParams.Builder loot, CallbackInfoReturnable<List<ItemStack>> cir) {
         var be = loot.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
-        if (!(be instanceof PneupressureBuild build) || build.pneupressure$raw() == null) return;
+        if (!(be instanceof PneupressureBuild build) || !PneupressureBuild.owns(be)) return;
+        var snapshot = BoundedNbt.copyOrNull(build.pneupressure$raw());
+        if (snapshot == null) return;
         var blockId = ForgeRegistries.BLOCKS.getKey(be.getBlockState().getBlock());
         if (blockId == null) return;
         var drops = new ArrayList<ItemStack>(cir.getReturnValue().size());
@@ -29,7 +32,7 @@ public abstract class PneupressureLootMixin {
             var copy = item.copy();
             var id = ForgeRegistries.ITEMS.getKey(copy.getItem());
             if (blockId.equals(id)) {
-                copy.getOrCreateTag().put(SettingsNbt.KEY, build.pneupressure$raw().copy());
+                copy.getOrCreateTag().put(SettingsNbt.KEY, snapshot.copy());
                 if (be instanceof PneupressureFuelCost paid && paid.pneupressure$fuelRemainder() > 0
                     && paid.pneupressure$fuelRemainder() < 1)
                     copy.getOrCreateTagElement("BlockEntityTag")

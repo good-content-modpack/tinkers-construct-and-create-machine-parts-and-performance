@@ -12,7 +12,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -44,9 +43,8 @@ public abstract class ClockworkBladeCuttingMixin {
         var accepted = new ArrayList<Recipe<?>>();
         boolean changed = false;
         for (Recipe<?> recipe : recipes) {
-            String output = outputFor(recipe);
-            if (output != null && ClockworkBladeCuttingPrep.paidSettings(source, output).isEmpty()) changed = true;
-            else accepted.add(recipe);
+            if (ClockworkBladeCuttingPrep.acceptsSawRecipe(source, recipe)) accepted.add(recipe);
+            else changed = true;
         }
         if (changed) callback.setReturnValue(accepted);
     }
@@ -55,7 +53,7 @@ public abstract class ClockworkBladeCuttingMixin {
         target = "Lcom/simibubi/create/content/kinetics/saw/CuttingRecipe;rollResults()Ljava/util/List;"), remap = false)
     private List<ItemStack> manufacturing$rateCutBlades(CuttingRecipe recipe, Operation<List<ItemStack>> original,
                                                        @Local(name = "input") ItemStack source) {
-        String output = outputFor(recipe);
+        String output = ClockworkBladeCuttingPrep.outputFor(recipe);
         if (output == null) return original.call(recipe);
         var settings = ClockworkBladeCuttingPrep.paidSettings(source, output);
         if (settings.isEmpty()) return List.of();
@@ -79,12 +77,4 @@ public abstract class ClockworkBladeCuttingMixin {
         return rated;
     }
 
-    @Unique private static String outputFor(Recipe<?> recipe) {
-        if (recipe == null) return null;
-        return switch (recipe.getId().toString()) {
-            case "vs_clockwork:cutting/propeller_blade" -> "vs_clockwork:propeller_blade";
-            case "vs_clockwork:cutting/wide_propeller_blade" -> "vs_clockwork:wide_propeller_blade";
-            default -> null;
-        };
-    }
 }

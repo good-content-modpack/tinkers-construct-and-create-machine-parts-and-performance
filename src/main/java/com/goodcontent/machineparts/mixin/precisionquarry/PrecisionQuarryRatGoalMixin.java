@@ -38,12 +38,13 @@ public abstract class PrecisionQuarryRatGoalMixin {
     private void manufacturing$nativeTier(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValue()) return; // never override RatUtils and the quarry ignore tags
         var settings = manufacturing$installedHead();
-        if (settings == null || settings.harvestTier() == null || settings.properties().getOrDefault("hardness_limit", 2.0) >= 2) return;
-        var tierId = ResourceLocation.tryParse(settings.harvestTier());
-        if (tierId == null) return;
-        var tier = TierSortingRegistry.byName(tierId);
+        if (settings == null || settings.harvestTier() == null
+            || settings.properties().getOrDefault("hardness_limit", 2.0) >= 2) return;
+        if (!rat.level().hasChunkAt(pos)) { cir.setReturnValue(false); return; }
         var block = rat.level().getBlockState(pos);
-        if (tier != null && block.requiresCorrectToolForDrops() && !TierSortingRegistry.isCorrectTierForDrops(tier, block))
-            cir.setReturnValue(false);
+        if (!block.requiresCorrectToolForDrops()) return;
+        var tierId = ResourceLocation.tryParse(settings.harvestTier());
+        var tier = tierId == null ? null : TierSortingRegistry.byName(tierId);
+        if (tier == null || !TierSortingRegistry.isCorrectTierForDrops(tier, block)) cir.setReturnValue(false);
     }
 }

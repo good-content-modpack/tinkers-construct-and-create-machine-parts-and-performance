@@ -42,9 +42,10 @@ public final class DrillRetoolingRecipe extends CustomRecipe {
         // Reject containers, running-work records and unreviewed extensions instead of deleting them.
         if (!DrillEngineering.safeItem(machine)) return null;
         var state = DrillEngineering.evaluate(machine.getTag());
-        if (!state.allowed() || !state.build().hasProvenance()) return null;
+        var build = state.build();
+        if (!state.allowed() || build == null || !build.hasProvenance()) return null;
         try {
-            var replacement = state.build().replace("head", NativeParts.read(head), true);
+            var replacement = build.replace("head", NativeParts.read(head), true);
             ItemStack refund = NativeParts.recover(replacement.recovered());
             ItemStack result = machine.copy(); result.setCount(1);
             BuildNbt.write(result.getOrCreateTag(), replacement.build());

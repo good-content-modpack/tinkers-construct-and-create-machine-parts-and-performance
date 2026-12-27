@@ -1,6 +1,6 @@
 package com.goodcontent.machineparts;
 
-import com.google.gson.JsonParser;
+import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.imageio.ImageIO;
 import net.minecraft.network.chat.Component;
@@ -22,6 +23,7 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.util.GsonHelper;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.AddPackFindersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -41,43 +43,72 @@ public final class WorkshopTextures extends AbstractPackResources {
     }
 
     @SubscribeEvent
-    public static void register(AddPackFindersEvent event) throws IOException {
+    public static void register(AddPackFindersEvent event) {
         if (event.getPackType() != PackType.CLIENT_RESOURCES) return;
         Path config = FMLPaths.GAMEDIR.get().resolve("kubejs/config/workshop_textures.json");
-        if (!Files.isRegularFile(config)) return;
-        Map<ResourceLocation, byte[]> images = new HashMap<>();
-        var manifest = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
-        for (var group : manifest.entrySet()) {
-            var file = ModList.get().getModFileById(group.getKey());
-            if (file == null) continue;
-            for (var entry : group.getValue().getAsJsonObject().entrySet()) {
-                ResourceLocation id = new ResourceLocation(group.getKey(), "textures/" + entry.getKey() + ".png");
-                if (id.getPath().contains("..")) throw new IOException("Invalid texture: " + id);
-                var path = file.getFile().findResource("assets", id.getNamespace(), id.getPath());
-                if (!Files.isRegularFile(path)) {
-                    LogUtils.getLogger().warn("Missing workshop texture {}", id);
-                    continue;
-                }
-                try (var input = Files.newInputStream(path)) {
-                    BufferedImage image = ImageIO.read(input);
-                    if (image == null) throw new IOException("Invalid workshop texture: " + id);
-                    var tint = entry.getValue().getAsString();
-                    for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
-                        image.setRGB(x, y, tint(image.getRGB(x, y), tint));
-                    }
-                    var png = new ByteArrayOutputStream();
-                    ImageIO.write(image, "png", png);
-                    images.put(id, png.toByteArray());
-                }
-                // Keep animation frames and interpolation in step with their original metadata.
-                var metadata = path.resolveSibling(path.getFileName() + ".mcmeta");
-                if (Files.isRegularFile(metadata)) images.put(id.withSuffix(".mcmeta"), Files.readAllBytes(metadata));
-            }
-        }
+        var images = loadOverrides(config, id -> {
+            var file = ModList.get().getModFileById(id.getNamespace());
+            return file == null ? null : file.getFile().findResource("assets", id.getNamespace(), id.getPath());
+        });
+        if (images.isEmpty()) return;
         LogUtils.getLogger().info("Workshop metals: prepared {} client resources", images.size());
         event.addRepositorySource(output -> output.accept(Pack.readMetaAndCreate("machine_parts:metals",
                 Component.literal("Workshop metals"), true, id -> new WorkshopTextures(id, images),
                 PackType.CLIENT_RESOURCES, Pack.Position.TOP, PackSource.BUILT_IN)));
+    }
+
+    static Map<ResourceLocation, byte[]> loadOverrides(Path config, Function<ResourceLocation, Path> locate) {
+        JsonObject manifest;
+        try {
+            if (!Files.isRegularFile(config)) return Map.of();
+            try (var reader = Files.newBufferedReader(config)) {
+                manifest = GsonHelper.parse(reader);
+            }
+        } catch (IOException | RuntimeException invalid) {
+            LogUtils.getLogger().warn("Ignoring workshop texture manifest {}: {}", config, invalid.getMessage());
+            return Map.of();
+        }
+        if (manifest == null) return Map.of();
+        Map<ResourceLocation, byte[]> images = new HashMap<>();
+        for (var group : manifest.entrySet()) {
+            if (!group.getValue().isJsonObject()) {
+                LogUtils.getLogger().warn("Ignoring non-object workshop texture group {}", group.getKey());
+                continue;
+            }
+            for (var entry : group.getValue().getAsJsonObject().entrySet()) {
+                try {
+                    ResourceLocation id = new ResourceLocation(group.getKey(), "textures/" + entry.getKey() + ".png");
+                    if (id.getPath().contains("..")) throw new IllegalArgumentException("Invalid texture path");
+                    if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString())
+                        throw new IllegalArgumentException("Expected a tint name");
+                    var path = locate.apply(id);
+                    if (path == null) continue; // Optional source mod not installed.
+                    addOverride(images, id, path, entry.getValue().getAsString());
+                } catch (IOException | RuntimeException invalid) {
+                    LogUtils.getLogger().warn("Ignoring workshop texture {}:{}: {}",
+                        group.getKey(), entry.getKey(), invalid.getMessage());
+                }
+            }
+        }
+        return Map.copyOf(images);
+    }
+
+    private static void addOverride(Map<ResourceLocation, byte[]> images, ResourceLocation id, Path path, String metal) throws IOException {
+        if (!Files.isRegularFile(path)) throw new IOException("Missing source image");
+        var png = new ByteArrayOutputStream();
+        try (var input = Files.newInputStream(path)) {
+            BufferedImage image = ImageIO.read(input);
+            if (image == null) throw new IOException("Invalid source image");
+            for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
+                image.setRGB(x, y, tint(image.getRGB(x, y), metal));
+            }
+            if (!ImageIO.write(image, "png", png)) throw new IOException("No PNG writer available");
+        }
+        // Publish the image and its animation metadata together, or fall back to the original pair.
+        var metadata = path.resolveSibling(path.getFileName() + ".mcmeta");
+        byte[] metadataBytes = Files.isRegularFile(metadata) ? Files.readAllBytes(metadata) : null;
+        images.put(id, png.toByteArray());
+        if (metadataBytes != null) images.put(id.withSuffix(".mcmeta"), metadataBytes);
     }
 
     static int tint(int argb, String metal) {

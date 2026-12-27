@@ -51,7 +51,7 @@ def bound_file(reference, root):
 
 
 def validate(selection, ledger, workspace):
-    errors = validate_selection(selection)
+    errors = validate_selection(selection, require_resolved_findings=True, require_planned_roster=True)
     if ledger.get('schema') != SCHEMA: errors.append('unsupported implementation ledger')
     if ledger.get('full_pack_accepted') is not False: errors.append('source ledger cannot claim full-pack acceptance')
     records = ledger.get('entries', {})
@@ -82,8 +82,6 @@ def validate(selection, ledger, workspace):
         except (ValueError, KeyError, TypeError, OSError) as failure: errors.append(name + ': ' + str(failure))
     for identity in records.keys() - selected.keys(): errors.append('unselected implementation entry: ' + identity)
     if selection.get('unexpanded_recipe_only_families'): errors.append('recipe-only families still unexpanded')
-    for finding in selection.get('selection_findings', []):
-        if finding.get('status') not in {'resolved', 'user_deferred'}: errors.append('selection discrepancy unresolved')
     for identity, entry in selected.items():
         record = records.get(identity, {})
         if record.get('implementation') != 'complete' or record.get('owner_local') != 'passed':

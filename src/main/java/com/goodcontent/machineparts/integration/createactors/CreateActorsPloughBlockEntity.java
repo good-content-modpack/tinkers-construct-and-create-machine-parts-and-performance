@@ -1,5 +1,6 @@
 package com.goodcontent.machineparts.integration.createactors;
 
+import com.goodcontent.machineparts.persistence.BoundedNbt;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -17,7 +18,7 @@ public final class CreateActorsPloughBlockEntity extends BlockEntity {
 
     @Override public void load(CompoundTag tag) {
         super.load(tag);
-        settings = tag.contains(SettingsNbt.KEY) ? tag.get(SettingsNbt.KEY).copy() : null;
+        settings = BoundedNbt.copyOrNull(tag.get(SettingsNbt.KEY));
     }
 
     @Override protected void saveAdditional(CompoundTag tag) {
@@ -26,8 +27,7 @@ public final class CreateActorsPloughBlockEntity extends BlockEntity {
     }
 
     public void install(CompoundTag fromItem) {
-        settings = fromItem != null && fromItem.contains(SettingsNbt.KEY)
-            ? fromItem.get(SettingsNbt.KEY).copy() : null;
+        settings = BoundedNbt.copyOrNull(fromItem == null ? null : fromItem.get(SettingsNbt.KEY));
         setChanged();
     }
 }

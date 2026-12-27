@@ -1,5 +1,6 @@
 package com.goodcontent.machineparts.mixin;
 
+import com.goodcontent.machineparts.persistence.BoundedNbt;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.simibubi.create.content.contraptions.actors.roller.RollerBlockEntity;
 import net.minecraft.nbt.CompoundTag;
@@ -19,7 +20,7 @@ public abstract class CreateActorsBlockEntityMixin {
     @Inject(method = "load", at = @At("RETURN"))
     private void manufacturing$readActor(CompoundTag tag, CallbackInfo ci) {
         if (!manufacturing$isActor()) return;
-        manufacturing$actorSettings = tag.contains(SettingsNbt.KEY) ? tag.get(SettingsNbt.KEY).copy() : null;
+        manufacturing$actorSettings = BoundedNbt.copyOrNull(tag.get(SettingsNbt.KEY));
     }
 
     @Inject(method = "saveAdditional", at = @At("RETURN"))

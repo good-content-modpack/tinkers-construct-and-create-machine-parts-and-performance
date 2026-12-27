@@ -21,7 +21,8 @@ public abstract class PneupressurePlacementMixin {
     private void pneupressure$place(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack, CallbackInfo ci) {
         if (level.isClientSide) return;
         var block = level.getBlockEntity(pos);
-        if (!(block instanceof PneupressureBuild build)) return;
+        if (!(block instanceof PneupressureBuild build) || !block.getBlockState().is(state.getBlock())
+            || !PneupressureBuild.owns(block)) return;
         var itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
         var blockId = ForgeRegistries.BLOCKS.getKey(state.getBlock());
         if (itemId == null || blockId == null || !itemId.equals(blockId)) return;

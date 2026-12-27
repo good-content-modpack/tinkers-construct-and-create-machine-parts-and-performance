@@ -1,5 +1,6 @@
 package com.goodcontent.machineparts.integration.create;
 
+import com.goodcontent.machineparts.persistence.BoundedNbt;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.simibubi.create.content.kinetics.drill.DrillBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.*;
@@ -13,7 +14,7 @@ public final class DrillBuildBehaviour extends BlockEntityBehaviour {
     public DrillBuildBehaviour(DrillBlockEntity blockEntity) { super(blockEntity); }
     @Override public BehaviourType<?> getType() { return TYPE; }
     @Override public void read(CompoundTag nbt, boolean clientPacket) {
-        raw = nbt.contains(SettingsNbt.KEY) ? nbt.get(SettingsNbt.KEY).copy() : null;
+        raw = BoundedNbt.copyOrNull(nbt == null ? null : nbt.get(SettingsNbt.KEY));
         cached = null;
     }
     @Override public void write(CompoundTag nbt, boolean clientPacket) { if (raw != null) nbt.put(SettingsNbt.KEY, raw.copy()); }

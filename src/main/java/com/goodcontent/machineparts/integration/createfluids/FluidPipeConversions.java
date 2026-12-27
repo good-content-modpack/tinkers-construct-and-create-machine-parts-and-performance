@@ -11,13 +11,16 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class FluidPipeConversions {
     private FluidPipeConversions() {}
     public static boolean swap(Level world, BlockPos pos, BlockState state, int flags) {
+        if (world.isClientSide || !FluidVariantBehaviour.isPipeBlock(state)
+            || !FluidVariantBehaviour.isPipeBlock(world.getBlockState(pos))) return world.setBlock(pos, state, flags);
         var previous = FluidVariantBehaviour.get(world.getBlockEntity(pos));
         var tag = new CompoundTag();
         if (previous != null) previous.writeSafe(tag);
         boolean changed = world.setBlock(pos, state, flags);
-        if (changed && tag.contains(SettingsNbt.KEY)) {
+        if (changed && tag.contains(SettingsNbt.KEY) && world.getBlockState(pos).is(state.getBlock())) {
             var nextBE = world.getBlockEntity(pos);
-            if (nextBE instanceof SmartBlockEntity smart && FluidVariantBehaviour.supports(smart)) {
+            if (nextBE instanceof SmartBlockEntity smart && !smart.isRemoved()
+                && smart.getBlockState().is(state.getBlock()) && FluidVariantBehaviour.supports(smart)) {
                 var next = FluidVariantBehaviour.get(smart);
                 if (next == null) {
                     next = new FluidVariantBehaviour(smart);

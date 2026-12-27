@@ -36,6 +36,65 @@ class SettingsNbtTest {
         assertEquals(before, corrupted, "Invalid numerical inputs must remain untouched");
     }
 
+    @Test void ratQuarryReplaysNativeIntegerTier() {
+        for (double tier : new double[] {0, 1, 3, 100}) {
+            var holder = new CompoundTag();
+            var settings = ratQuarry(tier);
+            SettingsNbt.write(holder, settings);
+            var read = SettingsNbt.read(holder, settings.output());
+            assertNotNull(read);
+            assertEquals(settings.properties(), read.properties());
+            assertEquals(settings.harvestTier(), read.harvestTier());
+        }
+    }
+
+    @Test void malformedRatQuarryTierIsRejectedWithoutChangingTheTag() {
+        var valid = new CompoundTag();
+        var settings = ratQuarry(1);
+        SettingsNbt.write(valid, settings);
+        for (var malformed : java.util.List.of(Map.of("baseline", 1.0), Map.of("hardness_limit", 1.5),
+                Map.of("hardness_limit", -1.0), Map.of("hardness_limit", 101.0),
+                Map.of("hardness_limit", 1.0, "baseline", 1.0))) {
+            var holder = valid.copy();
+            var auxiliary = new CompoundTag();
+            malformed.forEach(auxiliary::putDouble);
+            holder.getCompound(SettingsNbt.KEY).getCompound("components").put("native_head", auxiliary);
+            var before = holder.copy();
+            assertNull(SettingsNbt.read(holder, settings.output()), malformed.toString());
+            assertEquals(before, holder);
+        }
+    }
+
+    private static MachineSettings ratQuarry(double tier) {
+        var numeric = new NumericInputs("machine_parts:rats/quarry_work",
+            Map.of("head", Map.of(Measure.HEAD_MINING_SPEED, new NumericInputs.Stat(6, 6))),
+            Map.of("native_head", Map.of("hardness_limit", tier)));
+        return new MachineSettings("rats:rat_upgrade_quarry", Map.of("work_rate", 1.0, "hardness_limit", tier),
+            Map.of("head", "tconstruct:iron"), "minecraft:iron", numeric);
+    }
+
+    @Test void quarrySmasherReplaysItsHeadRole() {
+        var holder = new CompoundTag();
+        var inputs = new NumericInputs("machine_parts:alexscaves/quarry_work",
+            Map.of("head", Map.of(Measure.HEAD_ATTACK, new NumericInputs.Stat(5, 4))), Map.of());
+        var settings = new MachineSettings("alexscaves:quarry_smasher", Map.of("work_rate", 1.25),
+            Map.of("head", "tconstruct:iron"), null, inputs);
+        SettingsNbt.write(holder, settings);
+        assertEquals(settings.properties(), SettingsNbt.read(holder, settings.output()).properties());
+    }
+
+    @Test void schematicSettingsCannotBePaidWithAnAbsentOrMismatchedRecord() {
+        var wanted = new CompoundTag(); SettingsNbt.write(wanted, press(9, 6));
+        assertTrue(SettingsNbt.matchesRecord(wanted, wanted.copy(), PRESS));
+        assertFalse(SettingsNbt.matchesRecord(wanted, new CompoundTag(), PRESS));
+        var opaque = wanted.copy(); opaque.getCompound(SettingsNbt.KEY).putInt("version", 90);
+        assertFalse(SettingsNbt.matchesRecord(opaque, new CompoundTag(), PRESS));
+        assertFalse(SettingsNbt.matchesRecord(opaque, wanted, PRESS));
+        assertTrue(SettingsNbt.matchesRecord(opaque, opaque.copy(), PRESS));
+        var different = opaque.copy(); different.getCompound(SettingsNbt.KEY).putString("opaque", "other");
+        assertFalse(SettingsNbt.matchesRecord(opaque, different, PRESS));
+    }
+
     @Test void v1SettingsAreRejectedAndNeverWritten() {
         var holder = new CompoundTag(); holder.putInt("native", 23);
         var obsolete = new CompoundTag(); obsolete.putInt("version", 1); obsolete.putString("output", PRESS);

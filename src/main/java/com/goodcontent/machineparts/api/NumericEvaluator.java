@@ -141,9 +141,12 @@ public final class NumericEvaluator {
         };
     }
 
-    private static void shape(NumericInputs n, Set<String> parts, Map<String, String> components) {
-        if (!n.parts().keySet().equals(parts) || !n.components().keySet().equals(components.keySet()))
+    private static void requireRoles(NumericInputs n, Set<String> parts, Set<String> components) {
+        if (!n.parts().keySet().equals(parts) || !n.components().keySet().equals(components))
             throw new IllegalArgumentException("Wrong numeric input roles");
+    }
+    private static void shape(NumericInputs n, Set<String> parts, Map<String, String> components) {
+        requireRoles(n, parts, components.keySet());
         components.forEach((role, key) -> {
             if (!n.components().get(role).keySet().equals(Set.of(key)) && !n.components().get(role).equals(Map.of("baseline", 1.0)))
                 throw new IllegalArgumentException("Wrong inherited component property: " + role);
@@ -350,13 +353,17 @@ public final class NumericEvaluator {
         shape(n,"shaft","surface"); return Map.of("generator_ratio",bound((r(n,"shaft",MS)+r(n,"surface",HD))/2));
     }
     private static Map<String,Double> precision(String o, NumericInputs n) {
-        String f=n.function(); boolean rat=f.endsWith("rats/quarry_work");
-        output(o,rat ? Set.of("rats:rat_quarry","rats:rat_upgrade_quarry") : f.endsWith("ae2/precision") ? Set.of("ae2:inscriber") : Set.of("alexscaves:quarry_smasher"));
+        String f=n.function(); boolean rat=f.endsWith("rats/quarry_work"), ae2=f.endsWith("ae2/precision");
+        output(o,rat ? Set.of("rats:rat_quarry","rats:rat_upgrade_quarry") : ae2 ? Set.of("ae2:inscriber") : Set.of("alexscaves:quarry_smasher"));
         boolean upgrade=o.equals("rats:rat_upgrade_quarry");
-        shape(n,Set.of(rat ? "head" : "tooling"),upgrade ? Map.of("native_head","hardness_limit") : Map.of());
-        double rate=direct(n,rat ? "head" : "tooling",rat ? HS : Measure.HEAD_ATTACK);
+        String role=ae2 ? "tooling" : "head";
+        requireRoles(n, Set.of(role), upgrade ? Set.of("native_head") : Set.of());
+        double rate=direct(n,role,rat ? HS : Measure.HEAD_ATTACK);
         if (upgrade) {
-            double hardness=n.components().get("native_head").get("hardness_limit");
+            var nativeHead=n.components().get("native_head");
+            if (!nativeHead.keySet().equals(Set.of("hardness_limit")))
+                throw new IllegalArgumentException("Missing or unexpected native head tier fields");
+            double hardness=nativeHead.get("hardness_limit");
             if (!Double.isFinite(hardness) || hardness<0 || hardness>100 || hardness!=Math.rint(hardness))
                 throw new IllegalArgumentException("Invalid native head tier level");
             return Map.of("work_rate",rate,"hardness_limit",hardness);

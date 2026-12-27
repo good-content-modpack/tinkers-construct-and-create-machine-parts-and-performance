@@ -39,7 +39,8 @@ public final class PrecisionQuarrySettings {
         if (!part.canUseMaterial(material.getId())) throw new IllegalArgumentException("Invalid head material");
         var registry = MaterialRegistry.getInstance();
         var head = registry.<HeadMaterialStats>getMaterialStats(material.getId(), HeadMaterialStats.ID).orElseThrow(() -> new IllegalArgumentException("No native head stats"));
-        var iron = registry.<HeadMaterialStats>getMaterialStats(new MaterialId("tconstruct:iron"), HeadMaterialStats.ID).orElseThrow();
+        var iron = registry.<HeadMaterialStats>getMaterialStats(new MaterialId("tconstruct:iron"), HeadMaterialStats.ID)
+            .orElseThrow(() -> new IllegalArgumentException("No native iron reference head stats"));
         float value = function.equals("machine_parts:rats/quarry_work") ? head.miningSpeed() : head.attack();
         float baseline = function.equals("machine_parts:rats/quarry_work") ? iron.miningSpeed() : iron.attack();
         if (!Float.isFinite(value) || value <= 0 || !Float.isFinite(baseline) || baseline <= 0)
@@ -74,11 +75,16 @@ public final class PrecisionQuarrySettings {
         if (level.isClientSide || stack.isEmpty()) return;
         var id = ForgeRegistries.ITEMS.getKey(stack.getItem());
         if (id == null || !(id.toString().equals("ae2:inscriber") || id.toString().equals("rats:rat_quarry"))) return;
-        if (level.getBlockEntity(pos) instanceof BlockReceiver receiver)
-            receiver.manufacturing$install(read(stack.getTag(), id.toString()));
+        var block = level.getBlockEntity(pos);
+        if (block instanceof BlockReceiver receiver && !block.isRemoved() && id.equals(ForgeRegistries.BLOCKS.getKey(block.getBlockState().getBlock())))
+            receiver.manufacturing$installFrom(stack.getTag(), id.toString());
     }
     public interface BlockReceiver {
         void manufacturing$install(MachineSettings settings);
+        default void manufacturing$installFrom(CompoundTag tag, String output) { manufacturing$install(read(tag, output)); }
+    }
+    public interface InscriberExport {
+        void manufacturing$exportRating(CompoundTag tag);
     }
     public interface EntityReceiver {
         void manufacturing$installHead(MachineSettings settings);

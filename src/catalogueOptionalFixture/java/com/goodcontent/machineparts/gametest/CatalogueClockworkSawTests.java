@@ -8,6 +8,7 @@ import com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity;
 import com.simibubi.create.content.kinetics.saw.CuttingRecipe;
 import com.simibubi.create.content.kinetics.saw.SawBlock;
 import com.simibubi.create.content.kinetics.saw.SawBlockEntity;
+import com.simibubi.create.content.processing.recipe.ProcessingRecipeBuilder;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -80,6 +81,22 @@ public final class CatalogueClockworkSawTests {
             && cutting.getRollableResults().size() == 1
             && cutting.getRollableResults().get(0).getStack().getCount() == 3,
             "Native 100-tick, three-blade saw recipe admitted an unpaid plank");
+        helper.assertTrue(ClockworkBladeCuttingPrep.acceptsSawRecipe(paid, cutting), "Authentic paid cut must remain eligible");
+        ItemStack nativeBlade = cutting.getRollableResults().get(0).getStack();
+        var probabilistic = new ProcessingRecipeBuilder<>(CuttingRecipe::new, cutting.getId())
+            .require(Items.OAK_PLANKS).output(.75f, nativeBlade.copy()).build();
+        var wrongCount = new ProcessingRecipeBuilder<>(CuttingRecipe::new, cutting.getId())
+            .require(Items.OAK_PLANKS).output(nativeBlade.copyWithCount(2)).build();
+        var foreignOutput = new ProcessingRecipeBuilder<>(CuttingRecipe::new, cutting.getId())
+            .require(Items.OAK_PLANKS).output(Items.STICK, 3).build();
+        var ordinary = new ProcessingRecipeBuilder<>(CuttingRecipe::new, new ResourceLocation("fixture", "ordinary_cut"))
+            .require(Items.OAK_PLANKS).output(Items.STICK, 3).build();
+        helper.assertTrue(!ClockworkBladeCuttingPrep.acceptsSawRecipe(paid, probabilistic)
+            && !ClockworkBladeCuttingPrep.acceptsSawRecipe(paid, wrongCount)
+            && !ClockworkBladeCuttingPrep.acceptsSawRecipe(paid, foreignOutput)
+            && !ClockworkBladeCuttingPrep.acceptsSawRecipe(paid, ordinary)
+            && ClockworkBladeCuttingPrep.acceptsSawRecipe(new ItemStack(Items.OAK_PLANKS), ordinary),
+            "Mismatched or competing cuts must be rejected before paid input is consumed, without disabling ordinary planks");
         var paidSaw = saw(helper, 3);
         var rawSaw = saw(helper, 7);
         int[] maxRated = {0};

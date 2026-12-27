@@ -37,14 +37,14 @@ public final class FluidNativeRates {
     }
     public static void resizeBasin(BasinBlockEntity basin) {
         var variant = FluidVariantBehaviour.get(basin);
-        if (variant == null || variant.settings() == null || !variant.settings().properties().containsKey("fluid_capacity"))
-            return; // Do not touch Create's native buffers for unconfigured/invalid basins.
-        int capacity = (int) Math.round(1000 * variant.rate("fluid_capacity"));
+        if (variant == null) return;
+        Integer capacity = variant.settings() != null && variant.settings().properties().containsKey("fluid_capacity")
+            ? (int) Math.round(1000 * variant.rate("fluid_capacity")) : null;
         for (boolean side : new boolean[]{false, true}) {
             var behaviour = basin.getTanks().get(side);
             if (behaviour != null) behaviour.forEach(segment ->
-                ((com.goodcontent.machineparts.mixin.createfluids.FluidCapacityMixins.TankSegmentAccess) (Object) segment)
-                    .manufacturing$fluidTank().setCapacity(capacity));
+                ((com.goodcontent.machineparts.mixin.createfluids.FluidCapacityMixins.BasinTankCapacity) (Object) segment)
+                    .manufacturing$resize(capacity));
         }
     }
 }

@@ -4,6 +4,7 @@ import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.api.NumericEvaluator;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
@@ -63,10 +64,14 @@ public final class PneuDrillBitSource {
         String output = id(nativeOutput);
         if (!thermoInput(source, output)) return ItemStack.EMPTY;
         ItemStack result = nativeOutput.copy();
-        var tag = source.getTag().copy();
-        tag.remove(MARKER);
-        result.setTag(tag);
+        copyThermoRating(source.getTag(), result.getOrCreateTag());
         return result;
+    }
+
+    static void copyThermoRating(CompoundTag preparedSource, CompoundTag nativeOutput) {
+        // thermoInput has already validated the bounded rating. Never import stock item metadata.
+        var rating = preparedSource.getCompound(SettingsNbt.KEY);
+        nativeOutput.put(SettingsNbt.KEY, rating.copy());
     }
 
     public static ItemStack assemblyOutput(ItemStack source, ItemStack nativeOutput) {
@@ -78,10 +83,7 @@ public final class PneuDrillBitSource {
                 NumericEvaluator.evaluate(NETHERITE, diamond.numericInputs(), diamond.harvestTier()),
                 diamond.materials(), diamond.harvestTier(), diamond.numericInputs());
             ItemStack result = nativeOutput.copy();
-            var tag = source.getTag().copy();
-            tag.remove(MARKER);
-            SettingsNbt.write(tag, netherite);
-            result.setTag(tag);
+            SettingsNbt.write(result.getOrCreateTag(), netherite);
             return result;
         } catch (IllegalArgumentException invalid) { return ItemStack.EMPTY; }
     }

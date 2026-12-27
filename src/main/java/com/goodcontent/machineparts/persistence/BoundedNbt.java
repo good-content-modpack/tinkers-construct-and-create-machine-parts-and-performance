@@ -9,6 +9,17 @@ public final class BoundedNbt {
     private int nodes, textBytes;
     private BoundedNbt() {}
     public static void check(Tag root) { new BoundedNbt().visit(root, 0); }
+
+    /** Keep bounded opaque data for drops and saves, but never recursively copy a rejected record. */
+    public static Tag copyOrNull(Tag offered) {
+        if (offered == null) return null;
+        try {
+            check(offered);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+        return offered.copy();
+    }
     private void text(String value) {
         if (value.length() > MAX_TEXT_BYTES) throw new IllegalArgumentException("Component metadata text too large");
         textBytes += value.getBytes(StandardCharsets.UTF_8).length;

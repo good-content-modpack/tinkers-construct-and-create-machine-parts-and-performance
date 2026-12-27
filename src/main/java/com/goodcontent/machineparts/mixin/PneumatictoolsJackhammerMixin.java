@@ -19,7 +19,7 @@ public abstract class PneumatictoolsJackhammerMixin {
         if (PneumatictoolsRuntime.hasPhysicalHead(jackhammer)) return;
         var bit = PneumatictoolsRuntime.installedBit(jackhammer);
         if (!(bit.getItem() instanceof DrillBitItem drillBit)) return;
-        if (PneumatictoolsRuntime.settings(jackhammer) == null && !PneumatictoolsRuntime.isConfiguredBit(bit)) return;
+        if (!PneumatictoolsRuntime.hasActiveRating(jackhammer, bit)) return;
         if (((JackHammerItem)(Object)this).getAir(jackhammer) <= 0) return;
         float original = cir.getReturnValue();
         if (!Float.isFinite(original) || original <= 0) return;
@@ -39,7 +39,7 @@ public abstract class PneumatictoolsJackhammerMixin {
     private float betterManufacturing$matchedAir(float perBlockCost, ItemStack jackhammer) {
         if (PneumatictoolsRuntime.hasPhysicalHead(jackhammer)) return perBlockCost;
         var bit = PneumatictoolsRuntime.installedBit(jackhammer);
-        if (PneumatictoolsRuntime.settings(jackhammer) == null && !PneumatictoolsRuntime.isConfiguredBit(bit)) return perBlockCost;
+        if (!PneumatictoolsRuntime.hasActiveRating(jackhammer, bit)) return perBlockCost;
         return (float)(perBlockCost * PneumatictoolsRuntime.rate(jackhammer));
     }
 }

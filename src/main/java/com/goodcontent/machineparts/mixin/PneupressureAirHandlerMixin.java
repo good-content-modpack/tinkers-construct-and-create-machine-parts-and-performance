@@ -16,7 +16,7 @@ public abstract class PneupressureAirHandlerMixin {
     @Unique private float pneupressure$limit = 1;
     @Inject(method = "tick", at = @At("HEAD"))
     private void pneupressure$bindOwner(BlockEntity owner, CallbackInfo ci) {
-        pneupressure$limit = PneupressureBuild.pressureEnvelope(owner);
+        pneupressure$limit = PneupressureBuild.pressureEnvelope(owner, pneupressure$limit);
     }
     @Inject(method = "getDangerPressure", at = @At("RETURN"), cancellable = true)
     private void pneupressure$danger(CallbackInfoReturnable<Float> cir) {

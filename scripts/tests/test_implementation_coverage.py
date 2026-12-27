@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import struct
 import zlib
 import random
@@ -61,7 +62,9 @@ class ImplementationCoverageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); selection, ledger, record, _, _ = self.fixture(root)
             implementation.verify_receipts('test:drill', record, implementation.NATIVE, root, 'a'*64)
-            errors = implementation.validate(selection, ledger, root)
+            # Model a complete one-machine roster to isolate the independent chemistry/teaching gate.
+            with patch.object(tools.coverage, 'PLANNED_ROSTER', {'test:drill'}):
+                errors = implementation.validate(selection, ledger, root)
             self.assertTrue(errors)
             self.assertTrue(all(error.startswith('feature incomplete:') for error in errors), errors)
             self.assertIn('feature incomplete: pla', errors)
@@ -78,6 +81,13 @@ class ImplementationCoverageTests(unittest.TestCase):
             selection['excluded_families'] = ['quarantined_content']
             errors = implementation.validate(selection, ledger, Path(directory))
             self.assertIn('test:drill: missing exclusion audit', errors)
+
+    def test_source_completion_requires_the_whole_planned_roster(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            selection, ledger, _, _, _ = self.fixture(root)
+            with patch.object(tools.coverage, 'PLANNED_ROSTER', {'test:drill', 'test:missing'}):
+                self.assertIn('missing planned roster identities: test:missing', implementation.validate(selection, ledger, root))
 
     def test_artifact_or_source_drift_invalidates_receipt(self):
         for path in ['dependency.jar', 'mod_source/example/src/main/Test.java', 'mod_source/example/build/classes/Test.class', 'run/image.png']:

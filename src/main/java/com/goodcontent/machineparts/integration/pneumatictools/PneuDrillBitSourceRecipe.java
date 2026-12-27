@@ -58,16 +58,17 @@ public final class PneuDrillBitSourceRecipe extends CustomRecipe {
             else if (netherite && PneuDrillBitSource.id(stack).equals(PneuDrillBitSource.DIAMOND) && head.isEmpty()) head = stack;
             else return ItemStack.EMPTY;
         }
-        if (source.isEmpty() || head.isEmpty() || source.getCount() != 1 || head.getCount() != 1) return ItemStack.EMPTY;
+        // The crafting grid consumes one item per occupied slot; stacks do not imply a larger result.
+        if (source.isEmpty() || head.isEmpty()) return ItemStack.EMPTY;
         if (netherite) {
             var settings = SettingsNbt.read(head.getTag(), PneuDrillBitSource.DIAMOND);
             if (!PneuDrillBitSource.valid(settings, PneuDrillBitSource.DIAMOND)) return ItemStack.EMPTY;
             Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(PneuDrillBitSource.UNASSEMBLED));
             if (item == null) return ItemStack.EMPTY;
             ItemStack result = new ItemStack(item);
-            var tag = head.getTag().copy();
+            var tag = result.getOrCreateTag();
             tag.putString(PneuDrillBitSource.MARKER, PneuDrillBitSource.DIAMOND);
-            result.setTag(tag);
+            SettingsNbt.write(tag, settings);
             return result;
         }
         if (source.hasTag() && (source.getTag().contains(PneuDrillBitSource.MARKER)

@@ -77,7 +77,7 @@ public final class PneuDrillBitSourceMixin {
         @Inject(method = "getDrilledOutputForItem", at = @At("RETURN"), cancellable = true)
         private void manufacturing$transferNetheriteBit(ItemStack source, CallbackInfoReturnable<ItemStack> result) {
             ItemStack output = result.getReturnValue();
-            if (PneuDrillBitSource.id(output).equals(PneuDrillBitSource.NETHERITE))
+            if (PneuDrillBitSource.id(output).equals(PneuDrillBitSource.NETHERITE) && PneuDrillBitSource.assemblyInput(source))
                 result.setReturnValue(PneuDrillBitSource.assemblyOutput(source, output));
         }
     }

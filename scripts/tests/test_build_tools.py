@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import sys
 import hashlib
+import json
 from zipfile import ZipFile
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -13,6 +14,7 @@ def load(name):
     module = importlib.util.module_from_spec(spec); sys.modules[name] = module; spec.loader.exec_module(module)
     return module
 identity = load('source_identity')
+load('build_coverage_manifest')
 coverage = load('coverage')
 native = load('native_receipt')
 create_identity = load('create_fixture_identity')
@@ -103,6 +105,66 @@ class CoverageTests(unittest.TestCase):
         self.assertNotIn('selection discrepancies remain unresolved', errors)
         data['entries'][0].update(disposition='excluded', exclusion_reason='user_deferred_unconfirmed_identity')
         self.assertTrue(any('outside authorized deferral' in error for error in coverage.validate(data)))
+    def test_planned_roster_requires_even_explicitly_excluded_entries(self):
+        data = self.fixture()
+        template = data['entries'][0]
+        data['entries'] = [dict(template, id=identity) for identity in sorted(coverage.PLANNED_ROSTER)]
+        excluded = sorted(coverage.USER_DEFERRED_CLOSED)[0]
+        next(entry for entry in data['entries'] if entry['id'] == excluded).update(
+            disposition='excluded', exclusion_reason='user_deferred_closed_acquisition')
+        self.assertFalse(any('roster identities' in error for error in coverage.validate(data, complete=True)))
+        data['entries'] = [entry for entry in data['entries'] if entry['id'] != excluded]
+        self.assertIn('missing planned roster identities: ' + excluded, coverage.validate(data, complete=True))
+
+    def test_active_acquisition_discrepancy_cannot_be_relabelled_as_deferred(self):
+        data = self.fixture()
+        data['selection_findings'] = [{'kind':'missing_asset_evidence', 'status':'user_deferred', 'ids':['test:drill']}]
+        errors = coverage.validate(data, require_resolved_findings=True)
+        self.assertIn('unauthorized selection finding deferral: missing_asset_evidence', errors)
+        approved = 'vs_clockwork:gas_tank'
+        data['selection_findings'][0]['ids'] = [approved]
+        entry = data['entries'][0]
+        entry['id'] = approved
+        self.assertIn('deferred finding still affects active or missing entry: ' + approved,
+                      coverage.validate(data, require_resolved_findings=True))
+        entry.update(disposition='excluded', exclusion_reason='user_deferred_unconfirmed_identity')
+        self.assertEqual([], coverage.finding_errors(data, {approved:entry}))
+
+    def test_only_same_candidate_receipts_can_fill_required_cases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subject, upstream, candidate, alternate = 'test:drill', 'a'*64, 'b'*64, 'c'*64
+            required = {'native_accounting', 'inventory_safety'}
+            def record(name, cases, digest):
+                payload = json.dumps({'subject':subject, 'status':'passed', 'upstream_sha256':upstream,
+                                      'runtime_artifact_sha256':digest, 'cases':cases}).encode()
+                (root / name).write_bytes(payload)
+                return {'path':name, 'sha256':hashlib.sha256(payload).hexdigest()}
+            first = record('first.json', ['native_accounting'], candidate)
+            other = record('second.json', ['inventory_safety'], alternate)
+            found, errors = coverage.receipt_cases(subject, [first, other], root, upstream, candidate)
+            self.assertEqual({'native_accounting'}, found)
+            self.assertTrue(errors)
+            self.assertFalse(required <= found)
+            second = record('second.json', ['inventory_safety'], candidate)
+            found, errors = coverage.receipt_cases(subject, [first, second], root, upstream, candidate)
+            self.assertEqual([], errors)
+            self.assertEqual(required, found)
+
+    def test_malformed_or_mapping_cases_are_not_counted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subject, upstream, candidate = 'test:drill', 'a'*64, 'b'*64
+            mapping = {'subject':subject, 'status':'passed', 'upstream_sha256':upstream,
+                       'runtime_artifact_sha256':candidate, 'cases':{'inventory_safety':False}}
+            for payload in (b'bad json', b'[]', json.dumps(mapping).encode()):
+                (root / 'invalid.json').write_bytes(payload)
+                binding = {'path':'invalid.json', 'sha256':hashlib.sha256(payload).hexdigest()}
+                found, errors = coverage.receipt_cases(subject, [binding], root, upstream, candidate)
+                self.assertEqual(set(), found)
+                self.assertTrue(all(subject in error for error in errors))
+                self.assertTrue(errors)
+
     def test_duplicates_and_budget_rejected(self):
         data = self.fixture(); data['entries'].append(copy.deepcopy(data['entries'][0]))
         self.assertTrue(coverage.validate(data))

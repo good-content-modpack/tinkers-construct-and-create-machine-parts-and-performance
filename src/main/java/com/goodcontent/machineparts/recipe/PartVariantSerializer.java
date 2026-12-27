@@ -14,7 +14,7 @@ public final class PartVariantSerializer implements RecipeSerializer<PartVariant
         if (entries.size() < 1 || entries.size() > 9) throw new IllegalArgumentException("Invalid part count");
         var parts = new ArrayList<PartVariantRecipe.Part>();
         for (var entry : entries) {
-            var part = entry.getAsJsonObject();
+            var part = GsonHelper.convertToJsonObject(entry, "part");
             parts.add(new PartVariantRecipe.Part(GsonHelper.getAsString(part, "role"), GsonHelper.getAsInt(part, "slot")));
         }
         return new PartVariantRecipe(vanilla.fromJson(id, json), GsonHelper.getAsString(json, "function"), parts);

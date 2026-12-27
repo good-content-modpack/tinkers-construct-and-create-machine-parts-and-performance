@@ -4,6 +4,7 @@ import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.core.BlockPos;
 import me.desht.pneumaticcraft.common.block.entity.PressureChamberValveBlockEntity;
@@ -23,16 +24,30 @@ public interface PneupressureBuild {
     Set<String> ROTATION_IDS = Set.of("turbine_blade", "turbine_rotor", "pneumatic_cylinder");
 
     Tag pneupressure$raw();
+    MachineSettings pneupressure$decoded(ResourceLocation id);
     void pneupressure$install(Tag raw);
+
+    static boolean owns(ResourceLocation id) {
+        return id != null && id.getNamespace().equals("pneumaticcraft")
+            && (COMPRESSOR_IDS.contains(id.getPath()) || PRESSURE_IDS.contains(id.getPath()) || ROTATION_IDS.contains(id.getPath()));
+    }
+
+    static boolean owns(BlockEntity block) {
+        return owns(ForgeRegistries.BLOCKS.getKey(block.getBlockState().getBlock()));
+    }
 
     static MachineSettings settings(BlockEntity block) {
         if (!(block instanceof PneupressureBuild build)) return null;
-        var id = ForgeRegistries.BLOCKS.getKey(block.getBlockState().getBlock());
-        if (id == null) return null;
+        if (build.pneupressure$raw() == null) return null;
+        return build.pneupressure$decoded(ForgeRegistries.BLOCKS.getKey(block.getBlockState().getBlock()));
+    }
+    static MachineSettings decode(Tag raw, ResourceLocation id) {
+        if (raw == null || !owns(id)) return null;
         var tag = new CompoundTag();
-        if (build.pneupressure$raw() != null) tag.put(SettingsNbt.KEY, build.pneupressure$raw().copy());
+        // The decoder validates the record before reading and does not mutate it.
+        tag.put(SettingsNbt.KEY, raw);
         var settings = SettingsNbt.read(tag, id.toString());
-        if (settings == null || !id.getNamespace().equals("pneumaticcraft")) return null;
+        if (settings == null) return null;
         var properties = settings.properties();
         String name = id.getPath();
         if (COMPRESSOR_IDS.contains(name)) {
@@ -61,19 +76,22 @@ public interface PneupressureBuild {
     }
 
     /** The weakest wall, pane or valve limits the chamber; native formed geometry remains authoritative. */
-    static float pressureEnvelope(BlockEntity owner) {
+    static float pressureEnvelope(BlockEntity owner, float previous) {
         float limit = (float) Math.min(1, rate(owner, "pressure_envelope"));
-        if (!(owner instanceof PressureChamberValveBlockEntity valve) || owner.getLevel() == null) return limit;
+        var level = owner.getLevel();
+        if (!(owner instanceof PressureChamberValveBlockEntity valve) || level == null) return limit;
         int size = valve.multiBlockSize;
         if (size < 3 || size > 5) return limit;
         int minX = valve.multiBlockX, minY = valve.multiBlockY, minZ = valve.multiBlockZ;
         var pos = new BlockPos.MutableBlockPos();
+        boolean complete = true;
         for (int x = 0; x < size; x++) for (int y = 0; y < size; y++) for (int z = 0; z < size; z++) {
             if (x != 0 && x != size - 1 && y != 0 && y != size - 1 && z != 0 && z != size - 1) continue;
             pos.set(minX + x, minY + y, minZ + z);
-            if (owner.getLevel().getBlockState(pos).getBlock() instanceof IBlockPressureChamber)
-                limit = (float) Math.min(limit, rate(owner.getLevel().getBlockEntity(pos), "pressure_envelope"));
+            if (!level.hasChunkAt(pos)) { complete = false; continue; }
+            if (level.getBlockState(pos).getBlock() instanceof IBlockPressureChamber)
+                limit = (float) Math.min(limit, rate(level.getBlockEntity(pos), "pressure_envelope"));
         }
-        return limit;
+        return complete ? limit : Math.min(limit, previous);
     }
 }

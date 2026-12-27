@@ -2,6 +2,7 @@ package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.integration.clockwork.ClockworkSettingsStore;
+import com.goodcontent.machineparts.persistence.BoundedNbt;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -23,8 +24,11 @@ public abstract class ClockworkBlockSettingsMixin implements ClockworkSettingsSt
     @Override public CompoundTag manufacturing$settingsTag() { return manufacturing$clockworkRaw; }
     @Override public void manufacturing$install(CompoundTag tag) {
         if (!manufacturing$clockworkBlock()) return;
-        manufacturing$clockworkRaw = tag != null && tag.contains(SettingsNbt.KEY) ? (CompoundTag) tag.getCompound(SettingsNbt.KEY).copy() : null;
-        manufacturing$clockworkSettings = SettingsNbt.read(tag, ClockworkSettingsStore.output((BlockEntity) (Object) this));
+        var offered = tag == null ? null : tag.get(SettingsNbt.KEY);
+        manufacturing$clockworkRaw = offered instanceof CompoundTag
+            ? (CompoundTag) BoundedNbt.copyOrNull(offered) : null;
+        manufacturing$clockworkSettings = manufacturing$clockworkRaw == null ? null
+            : SettingsNbt.read(tag, ClockworkSettingsStore.output((BlockEntity) (Object) this));
         ((BlockEntity) (Object) this).setChanged();
     }
     @Inject(method = "load", at = @At("TAIL"))
@@ -33,7 +37,8 @@ public abstract class ClockworkBlockSettingsMixin implements ClockworkSettingsSt
     }
     @Inject(method = "saveAdditional", at = @At("TAIL"))
     private void manufacturing$clockworkSave(CompoundTag tag, CallbackInfo ci) {
-        if (manufacturing$clockworkBlock() && manufacturing$clockworkRaw != null)
-            tag.put(SettingsNbt.KEY, manufacturing$clockworkRaw.copy());
+        if (!manufacturing$clockworkBlock()) return;
+        var snapshot = BoundedNbt.copyOrNull(manufacturing$clockworkRaw);
+        if (snapshot != null) tag.put(SettingsNbt.KEY, snapshot);
     }
 }

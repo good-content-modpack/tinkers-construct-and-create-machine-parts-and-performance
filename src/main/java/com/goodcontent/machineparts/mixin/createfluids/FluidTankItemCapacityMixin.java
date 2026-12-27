@@ -18,7 +18,11 @@ public abstract class FluidTankItemCapacityMixin {
     @Redirect(method = "updateCustomBlockEntityTag", remap = true, at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I", remap = false))
     private int manufacturing$preserveRatedTank(int nativeCapacity, int amount,
                                                  BlockPos pos, Level level, Player player, ItemStack stack, BlockState state) {
-        var settings = SettingsNbt.read(stack.getTag(), "create:fluid_tank");
+        // The placement callback installs authored item settings when present, otherwise
+        // the behaviour retains the settings from the native BlockEntityTag snapshot.
+        var root = stack.getTag();
+        var placement = root != null && root.contains(SettingsNbt.KEY) ? root : stack.getTagElement("BlockEntityTag");
+        var settings = SettingsNbt.read(placement, "create:fluid_tank");
         double factor = settings == null ? 1 : settings.properties().getOrDefault("fluid_capacity", 1d);
         if (!Double.isFinite(factor) || factor < 1 || factor > 1.5) factor = 1;
         int rated = (int) Math.min(Integer.MAX_VALUE, Math.round(nativeCapacity * factor));

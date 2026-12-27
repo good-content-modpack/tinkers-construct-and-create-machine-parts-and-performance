@@ -27,7 +27,8 @@ public final class CreateManufacturing {
         if (block == null) return;
         if (com.goodcontent.machineparts.integration.createfluids.FluidVariantBehaviour.supports(block)
             && (block.getBlockState().getBlock().asItem() == source.getItem()
-                || "create:fluid_pipe".equals(String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(source.getItem()))))) {
+                || com.goodcontent.machineparts.integration.createfluids.FluidVariantBehaviour.isPipeBlock(block.getBlockState())
+                    && "create:fluid_pipe".equals(String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(source.getItem()))))) {
             var fluid = com.goodcontent.machineparts.integration.createfluids.FluidVariantBehaviour.get(block);
             if (fluid == null && block instanceof com.simibubi.create.foundation.blockEntity.SmartBlockEntity smart) {
                 fluid = new com.goodcontent.machineparts.integration.createfluids.FluidVariantBehaviour(smart);
@@ -55,9 +56,12 @@ public final class CreateManufacturing {
     }
     public static ItemRequirement requirement(DrillBuildBehaviour behaviour) {
         var wanted = AllBlocks.MECHANICAL_DRILL.asStack(); wanted.setTag(behaviour.record());
+        return ratedRequirement(wanted, DrillEngineering.CHASSIS);
+    }
+    public static ItemRequirement ratedRequirement(ItemStack wanted, String output) {
         return new ItemRequirement(new ItemRequirement.StackRequirement(wanted, ItemRequirement.ItemUseType.CONSUME) {
             @Override public boolean matches(ItemStack offered) {
-                return offered.is(stack.getItem()) && java.util.Objects.equals(SettingsNbt.read(stack.getTag(), DrillEngineering.CHASSIS), SettingsNbt.read(offered.getTag(), DrillEngineering.CHASSIS));
+                return offered.is(stack.getItem()) && SettingsNbt.matchesRecord(stack.getTag(), offered.getTag(), output);
             }
         });
     }

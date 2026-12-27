@@ -28,6 +28,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.gametest.framework.GameTest;
@@ -238,17 +239,24 @@ public final class Wave2FluidsHeatPipeTests {
             "Slimewood tank capacity was not installed");
         helper.assertTrue(tank.getTankInventory().fill(new FluidStack(Fluids.WATER, 1100),
             IFluidHandler.FluidAction.EXECUTE) == 1100, "Rated tank could not hold 1100 mB");
-        ItemStack carried = crafted.copy();
-        carried.getOrCreateTag().put("BlockEntityTag", tank.saveWithoutMetadata());
-        helper.setBlock(pos, Blocks.AIR);
-        var secondPlace = ((BlockItem) carried.getItem()).place(new DirectionalPlaceContext(
-            helper.getLevel(), helper.absolutePos(pos), Direction.WEST, carried, Direction.UP));
-        helper.assertTrue(secondPlace.consumesAction(), "Filled native tank item could not be placed");
-        var restored = (FluidTankBlockEntity) helper.getBlockEntity(pos);
-        helper.assertTrue(FluidVariantBehaviour.get(restored).rate("fluid_capacity") == 1.5,
-            "Filled tank placement lost the crafted capacity rating");
-        helper.assertTrue(restored.getTankInventory().getFluidAmount() == 1100,
-            "Create fluid tank item placement discarded 100 mB above native capacity");
+        var saved = tank.saveWithoutMetadata();
+        helper.assertTrue(saved.contains(SettingsNbt.KEY),
+            "Native tank snapshot did not retain its settings");
+        for (boolean nestedOnly : new boolean[] {false, true}) {
+            ItemStack carried = crafted.copy();
+            if (nestedOnly) carried.getOrCreateTag().remove(SettingsNbt.KEY);
+            carried.getOrCreateTag().put("BlockEntityTag", saved.copy());
+            helper.setBlock(pos, Blocks.AIR);
+            var secondPlace = ((BlockItem) carried.getItem()).place(new DirectionalPlaceContext(
+                helper.getLevel(), helper.absolutePos(pos), Direction.WEST, carried, Direction.UP));
+            String source = nestedOnly ? "nested settings" : "crafted settings";
+            helper.assertTrue(secondPlace.consumesAction(), "Filled native tank item could not be placed with " + source);
+            var restored = (FluidTankBlockEntity) helper.getBlockEntity(pos);
+            helper.assertTrue(FluidVariantBehaviour.get(restored).rate("fluid_capacity") == 1.5,
+                "Filled tank placement lost " + source);
+            helper.assertTrue(restored.getTankInventory().getFluidAmount() == 1100,
+                "Create fluid tank item placement discarded fluid above native capacity with " + source);
+        }
         helper.succeed();
     }
 

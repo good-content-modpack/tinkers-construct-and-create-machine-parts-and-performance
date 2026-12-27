@@ -1,6 +1,7 @@
 package com.goodcontent.machineparts.integration.clockwork;
 
 import com.goodcontent.machineparts.api.MachineSettings;
+import com.goodcontent.machineparts.persistence.BoundedNbt;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
@@ -27,8 +28,10 @@ public interface ClockworkSettingsStore {
         return Double.isFinite(value) && value >= .75 && value <= 1.5 ? value : 1;
     }
     static void put(CompoundTag target, BlockEntity entity) {
-        if (entity instanceof ClockworkSettingsStore holder && holder.manufacturing$settingsTag() != null)
-            target.put(SettingsNbt.KEY, holder.manufacturing$settingsTag().copy());
+        if (entity instanceof ClockworkSettingsStore holder) {
+            var snapshot = BoundedNbt.copyOrNull(holder.manufacturing$settingsTag());
+            if (snapshot != null) target.put(SettingsNbt.KEY, snapshot);
+        }
     }
     static ItemStack drop(ItemStack stack, BlockEntity entity) {
         if (entity instanceof ClockworkSettingsStore holder && holder.manufacturing$settings() != null)

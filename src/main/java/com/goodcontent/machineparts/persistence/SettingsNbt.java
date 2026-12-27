@@ -58,6 +58,20 @@ public final class SettingsNbt {
             Map.of("source", source.properties()));
         return new MachineSettings(output, NumericEvaluator.evaluate(output, numeric, null), source.materials(), null, numeric);
     }
+    /** Valid records match by settings; an opaque record is never equivalent to absent settings. */
+    public static boolean matchesRecord(CompoundTag wanted, CompoundTag offered, String output) {
+        if (wanted == null || offered == null) return false;
+        Tag required = wanted.get(KEY), actual = offered.get(KEY);
+        if (required == null || actual == null) return false;
+        var expected = read(wanted, output);
+        if (expected != null) return expected.equals(read(offered, output));
+        try {
+            BoundedNbt.check(required);
+            BoundedNbt.check(actual);
+            return required.equals(actual);
+        } catch (IllegalArgumentException invalid) { return false; }
+    }
+
     public static MachineSettings read(CompoundTag holder, String output) {
         if (holder == null || !holder.contains(KEY, Tag.TAG_COMPOUND)) return null;
         try {
