@@ -52,6 +52,8 @@ public final class ManufacturingClientWitness {
     private static volatile BlockPos drillPos, meshPos;
     private static volatile ItemStack drill, mesh;
     private static volatile Throwable setupFailure;
+    private static java.util.concurrent.CompletableFuture<Void> cameraSetup;
+    private static ItemStack pendingHover;
     private static boolean setup;
     private static final String DRILL_RECIPE = "create:crafting/kinetics/mechanical_drill";
     private static final String MESH_RECIPE = "createsifter:string_mesh";
@@ -128,6 +130,7 @@ public final class ManufacturingClientWitness {
     }
 
     private static volatile boolean meshFillVerified;
+    private static final int MESH_BATCH = 2;
 
     private static void openMeshTable(Minecraft client) {
         client.setScreen(null);
@@ -143,14 +146,29 @@ public final class ManufacturingClientWitness {
                 player.setGameMode(GameType.SURVIVAL);
                 var inventory = player.getInventory();
                 inventory.clearContent(); // Only the copied fixture, after all inventory screenshots.
-                inventory.setItem(0, new ItemStack(Items.STICK, 4));
-                inventory.setItem(1, new ItemStack(Items.STRING));
+                inventory.setItem(0, new ItemStack(Items.STICK, 4 * MESH_BATCH));
+                inventory.setItem(1, new ItemStack(Items.STRING, MESH_BATCH));
                 var handle = (ToolPartItem) ForgeRegistries.ITEMS.getValue(new ResourceLocation("tconstruct:tool_handle"));
-                inventory.setItem(2, handle.withMaterial(new MaterialId("tconstruct:iron")).copyWithCount(2));
-                inventory.setItem(3, handle.withMaterial(new MaterialId("tconstruct:slimewood")).copyWithCount(2));
+                inventory.setItem(2, handle.withMaterial(new MaterialId("tconstruct:iron")).copyWithCount(2 * MESH_BATCH));
+                inventory.setItem(3, handle.withMaterial(new MaterialId("tconstruct:slimewood")).copyWithCount(2 * MESH_BATCH));
                 player.openMenu(table.getMenuProvider(level, pos));
             } catch (Throwable failure) { setupFailure = failure; }
         });
+    }
+
+    private static boolean meshSourcesReady(CraftingMenu menu) {
+        return exact(menu.getSlot(37).getItem(), Items.STICK, 4 * MESH_BATCH)
+            && exact(menu.getSlot(38).getItem(), Items.STRING, MESH_BATCH)
+            && handle(menu.getSlot(39).getItem(), "tconstruct:iron", 2 * MESH_BATCH)
+            && handle(menu.getSlot(40).getItem(), "tconstruct:slimewood", 2 * MESH_BATCH);
+    }
+    private static boolean exact(ItemStack stack, net.minecraft.world.item.Item item, int count) {
+        return stack.is(item) && stack.getCount() == count;
+    }
+    private static boolean handle(ItemStack stack, String material, int count) {
+        return stack.getCount() == count && stack.getItem() instanceof ToolPartItem tool
+            && "tconstruct:tool_handle".equals(String.valueOf(ForgeRegistries.ITEMS.getKey(tool)))
+            && material.equals(tool.getMaterial(stack).toString());
     }
 
     private static void verifyMeshTable(Minecraft client) {
@@ -167,7 +185,7 @@ public final class ManufacturingClientWitness {
                 int iron = 0, wood = 0;
                 for (int i = 1; i <= 9; i++) {
                     var stack = menu.getSlot(i).getItem();
-                    if (stack.getCount() != 1) throw new IllegalStateException("Bad server grid count at " + i);
+                    if (stack.getCount() != MESH_BATCH) throw new IllegalStateException("Bad server batch count at " + i);
                     if (stack.getItem() instanceof ToolPartItem part) {
                         var material = part.getMaterial(stack).toString();
                         if (material.equals("tconstruct:iron")) iron++;
@@ -233,6 +251,7 @@ public final class ManufacturingClientWitness {
         try {
             if (++ticks > 7000) throw new IllegalStateException("Timed out at phase " + phase + "; screen="
                 + (client.screen == null ? "none" : client.screen.getClass().getName()));
+            if (setupFailure != null) throw new IllegalStateException("Real v2 setup failed", setupFailure);
             if (client.level == null || client.player == null || client.getSingleplayerServer() == null) return;
             if (!setup) {
                 setup = true;
@@ -240,7 +259,8 @@ public final class ManufacturingClientWitness {
                 server.execute(() -> {
                     try {
                         var player = server.getPlayerList().getPlayer(playerId);
-                        player.setGameMode(GameType.CREATIVE);
+                        // Server-authored placement does not need creative mode; stay in the real inventory screen.
+                        player.setGameMode(GameType.SURVIVAL);
                         var level = player.serverLevel();
                         drill = craft(level, DRILL_RECIPE, "tconstruct:pick_head", "tconstruct:slimewood");
                         mesh = craft(level, MESH_RECIPE, "tconstruct:tool_handle", "tconstruct:slimewood");
@@ -270,7 +290,6 @@ public final class ManufacturingClientWitness {
                 });
                 return;
             }
-            if (setupFailure != null) throw new IllegalStateException("Real v2 server setup failed", setupFailure);
             if (drillPos == null || meshPos == null || drill == null || mesh == null) return;
             if (!(client.level.getBlockEntity(meshPos) instanceof ScreenAccess screen)) return;
             var behaviour = CreateManufacturing.behaviour(client.level.getBlockEntity(drillPos));
@@ -291,34 +310,55 @@ public final class ManufacturingClientWitness {
                     if (!recipePage(image == 0 ? DRILL_RECIPE : MESH_RECIPE,
                         image == 0 ? DrillEngineering.CHASSIS : "createsifter:string_mesh")) return;
                 } else if (image == 2 || image == 5) {
-                    client.setScreen(new InventoryScreen(client.player));
-                    // Move the real client mouse to the crafted item's hotbar slot
-                    // so the framebuffer contains its actual v2 tooltip, not an EMI
-                    // index item underneath the world GUI.
-                    double x = image == 2 ? 512 : 549;
-                    org.lwjgl.glfw.GLFW.glfwSetCursorPos(client.getWindow().getWindow(), x, 505);
+                    var inventory = new InventoryScreen(client.player);
+                    client.setScreen(inventory);
+                    if (client.screen != inventory) throw new IllegalStateException("Expected survival inventory for tooltip capture");
+                    ItemStack wanted = image == 2 ? drill : mesh;
+                    var slot = inventory.getMenu().slots.stream().filter(candidate -> candidate.container == client.player.getInventory()
+                        && ItemStack.isSameItemSameTags(candidate.getItem(), wanted)).findFirst().orElse(null);
+                    if (slot == null) return; // wait for the exact rated stack in the synced menu
+                    var window = client.getWindow();
+                    double x = (inventory.getGuiLeft() + slot.x + 8d) * window.getScreenWidth() / window.getGuiScaledWidth();
+                    double y = (inventory.getGuiTop() + slot.y + 8d) * window.getScreenHeight() / window.getGuiScaledHeight();
+                    org.lwjgl.glfw.GLFW.glfwSetCursorPos(window.getWindow(), x, y);
                     var move = net.minecraft.client.MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
                     move.setAccessible(true);
-                    move.invoke(client.mouseHandler, client.getWindow().getWindow(), x, 505d);
+                    move.invoke(client.mouseHandler, window.getWindow(), x, y);
+                    pendingHover = wanted;
                 } else {
                     client.setScreen(null);
                     var aim = image == 1 ? drillPos : meshPos;
-                    client.getSingleplayerServer().execute(() -> {
-                        var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                    var server = client.getSingleplayerServer();
+                    var playerId = client.player.getUUID();
+                    cameraSetup = java.util.concurrent.CompletableFuture.runAsync(() -> {
+                        var player = java.util.Objects.requireNonNull(server.getPlayerList().getPlayer(playerId), "Camera player disconnected");
                         if (image == 4) player.teleportTo(aim.getX() + 2.5, aim.getY() + 1, aim.getZ() + 3.5);
                         player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(aim));
-                    });
+                    }, server).whenComplete((ignored, failure) -> { if (failure != null) setupFailure = failure; });
                 }
                 phase++; next = ticks + 35;
             } else if (phase < IMAGES.length * 2) {
+                if (cameraSetup != null) {
+                    if (!cameraSetup.isDone()) return;
+                    cameraSetup.join(); // surface setup failure through the normal witness catch path
+                    cameraSetup = null;
+                    next = ticks + 35;
+                    return;
+                }
+                if (pendingHover != null) {
+                    if (!(client.screen instanceof InventoryScreen inventory) || inventory.getSlotUnderMouse() == null
+                            || !ItemStack.isSameItemSameTags(inventory.getSlotUnderMouse().getItem(), pendingHover))
+                        throw new IllegalStateException("Tooltip capture was not hovering the expected rated item");
+                    pendingHover = null;
+                }
                 screenshot(client, IMAGES[phase / 2]); phase++; next = ticks + 20;
             } else if (phase == IMAGES.length * 2) {
                 openMeshTable(client);
                 phase++;
             } else if (phase == IMAGES.length * 2 + 1) {
-                if (!(client.screen instanceof CraftingScreen table) || !table.getMenu().getSlot(37).hasItem()) return;
+                if (!(client.screen instanceof CraftingScreen table) || !meshSourcesReady(table.getMenu())) return;
                 var page = EmiApi.getRecipeManager().getRecipe(new ResourceLocation(MESH_RECIPE));
-                if (!EmiRecipeFiller.performFill(page, table, EmiCraftContext.Type.FILL_BUTTON, EmiCraftContext.Destination.NONE, 1))
+                if (!EmiRecipeFiller.performFill(page, table, EmiCraftContext.Type.FILL_BUTTON, EmiCraftContext.Destination.NONE, MESH_BATCH))
                     throw new IllegalStateException("EMI rejected String Mesh fill button");
                 phase++;
             } else if (phase == IMAGES.length * 2 + 2) {

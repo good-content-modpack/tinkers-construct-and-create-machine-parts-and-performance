@@ -60,7 +60,7 @@ public final class ManufacturingRecipes {
                 var bindings = new ArrayList<MaterialShapelessRecipe.Binding>();
                 for (var element : array) {
                     var binding = GsonHelper.convertToJsonObject(element, "transfer");
-                    bindings.add(new MaterialShapelessRecipe.Binding(GsonHelper.getAsString(binding, "role"), GsonHelper.getAsInt(binding, "ingredient")));
+                    bindings.add(new MaterialShapelessRecipe.Binding(GsonHelper.getAsString(binding, "role"), RecipeWireBounds.exactInt(binding, "ingredient")));
                 }
                 return new MaterialShapelessRecipe(vanilla.fromJson(id, json), GsonHelper.getAsString(json, "function"), bindings, RecipeQualifications.fromJson(json));
             } catch (IllegalArgumentException invalid) { throw new JsonParseException("Invalid manufacturing recipe " + id, invalid); }
@@ -89,7 +89,7 @@ public final class ManufacturingRecipes {
                 if (array.size() > com.goodcontent.machineparts.api.MachineBuild.MAX_ROLES) throw new JsonParseException("Too many provenance transfers");
                 for (var element : array) {
                     var transfer = GsonHelper.convertToJsonObject(element, "transfer");
-                    transfers.add(new MaterialShapedRecipe.Transfer(GsonHelper.getAsString(transfer, "role"), GsonHelper.getAsInt(transfer, "slot"),
+                    transfers.add(new MaterialShapedRecipe.Transfer(GsonHelper.getAsString(transfer, "role"), RecipeWireBounds.exactInt(transfer, "slot"),
                         GsonHelper.getAsString(transfer, "source_role", "part"), GsonHelper.getAsString(transfer, "source_function", null)));
                 }
                 return new MaterialShapedRecipe(vanilla.fromJson(id, json), GsonHelper.getAsString(json, "function"), transfers, RecipeQualifications.fromJson(json), RecipeQualifications.movesFromJson(json));

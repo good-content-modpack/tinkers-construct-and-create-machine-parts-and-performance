@@ -47,7 +47,13 @@ public abstract class SifterFrameMixin implements ScreenAccess {
         double rate = manufacturing$screenState().rate();
         if (rate == 1) return self.getProcessingSpeed();
         double work = self.getProcessingSpeed() * rate + manufacturing$fraction;
-        int whole = (int) work; manufacturing$fraction = work - whole; self.setChanged();
+        int whole = (int) work;
+        double next = work - whole;
+        if (next != manufacturing$fraction) {
+            manufacturing$fraction = next;
+            var level = self.getLevel();
+            if (level != null && !level.isClientSide) level.blockEntityChanged(self.getBlockPos());
+        }
         return whole;
     }
 }

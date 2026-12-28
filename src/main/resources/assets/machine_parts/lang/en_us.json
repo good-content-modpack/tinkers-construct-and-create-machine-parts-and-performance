@@ -2,6 +2,7 @@
   "machine_parts.variant.rate": "Saved work rate: %s× reference",
   "machine_parts.variant.airflow": "Saved airflow: %s× reference",
   "machine_parts.variant.tier": "Saved native harvest tier: %s",
+  "machine_parts.variant.inactive_tier": "Saved rating inactive: harvest tier unavailable",
   "machine_parts.variant.pressure": "Saved pump pressure: %s× reference",
   "machine_parts.variant.debris": "Saved debris-breaking rate: %s× reference",
   "machine_parts.variant.excavation": "Saved tunnel-excavation rate: %s× reference",

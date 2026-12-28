@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 /** Reload native TCon stats without reinterpreting any already crafted v2 machine or installed state. */
@@ -40,19 +41,25 @@ public final class EngineeringReloadTests {
         var originalSettings = original.getTag().get(SettingsNbt.KEY).copy();
         var originalPacks = new ArrayList<>(server.getPackRepository().getSelectedIds());
         Path pack = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve("manufacturing-native-v2-reload-test");
-        helper.assertTrue(!Files.exists(pack), "Refusing to overwrite an existing reload fixture");
-        Path stats = pack.resolve("data/tconstruct/tinkering/materials/stats/iron.json");
-        Files.createDirectories(stats.getParent());
-        Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":15,\"description\":\"Owner-local v2 material reload fixture\"}}");
-        try (var input = server.getResourceManager().getResource(new ResourceLocation("tconstruct:tinkering/materials/stats/iron.json")).orElseThrow().openAsReader()) {
-            var json = JsonParser.parseReader(input).getAsJsonObject();
-            json.getAsJsonObject("stats").getAsJsonObject("tconstruct:head").addProperty("mining_speed", 3.0);
-            Files.writeString(stats, json.toString());
+        Files.createDirectory(pack); // Exclusive ownership; do not clean a pre-existing fixture.
+        CompletableFuture<Void> changed;
+        try {
+            Path stats = pack.resolve("data/tconstruct/tinkering/materials/stats/iron.json");
+            Files.createDirectories(stats.getParent());
+            Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":15,\"description\":\"Owner-local v2 material reload fixture\"}}");
+            try (var input = server.getResourceManager().getResource(new ResourceLocation("tconstruct:tinkering/materials/stats/iron.json")).orElseThrow().openAsReader()) {
+                var json = JsonParser.parseReader(input).getAsJsonObject();
+                json.getAsJsonObject("stats").getAsJsonObject("tconstruct:head").addProperty("mining_speed", 3.0);
+                Files.writeString(stats, json.toString());
+            }
+            server.getPackRepository().reload();
+            var changedPacks = new ArrayList<>(originalPacks);
+            changedPacks.add("file/manufacturing-native-v2-reload-test");
+            changed = server.reloadResources(changedPacks);
+        } catch (Exception setupFailure) {
+            changed = CompletableFuture.failedFuture(setupFailure);
         }
-        server.getPackRepository().reload();
-        var changedPacks = new ArrayList<>(originalPacks);
-        changedPacks.add("file/manufacturing-native-v2-reload-test");
-        server.reloadResources(changedPacks).thenRunAsync(() -> {
+        var validated = changed.thenRunAsync(() -> {
             helper.assertTrue(original.getTag().get(SettingsNbt.KEY).equals(originalSettings)
                 && DrillEngineering.evaluate(original.getTag()).rate() == before,
                 "Material reload reinterpreted a crafted v2 numeric snapshot");
@@ -69,24 +76,39 @@ public final class EngineeringReloadTests {
             helper.assertTrue(DrillEngineering.evaluate(future.getTag()).rate() > before + .1
                 && DrillEngineering.evaluate(future.getTag()).rate() < 1.5,
                 "Future craft ignored changed native iron reference stats");
-        }, server).handle((ok, failure) -> failure).thenCompose(failure ->
-            server.reloadResources(originalPacks).handleAsync((ok, restoreFailure) -> {
+        }, server);
+        var complete = validated.handle((ok, failure) -> failure).thenComposeAsync(failure -> {
+            CompletableFuture<Void> restoring;
+            try { restoring = server.reloadResources(originalPacks); }
+            catch (Exception restoreSetupFailure) { restoring = CompletableFuture.failedFuture(restoreSetupFailure); }
+            return restoring.handleAsync((ok, restoreFailure) -> {
+                Throwable problem = combine(failure, restoreFailure);
                 try (var files = Files.walk(pack)) {
                     for (var file : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(file);
                     server.getPackRepository().reload();
                 } catch (Exception cleanupFailure) {
-                    helper.fail("Native reload fixture could not clean its owner-local datapack: " + cleanupFailure);
-                    return null;
+                    problem = combine(problem, cleanupFailure);
                 }
-                if (failure != null || restoreFailure != null) {
-                    helper.fail("Native v2 reload/restore failed: " + (failure != null ? failure : restoreFailure));
-                    return null;
+                if (problem != null) throw new CompletionException(problem);
+                return null;
+            }, server);
+        }, server);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(complete.isDone(), "Awaiting native reload and cleanup"))
+            .thenExecute(() -> {
+                try { complete.join(); }
+                catch (CompletionException failure) {
+                    helper.fail("Native v2 reload, restore or cleanup failed: " + failure.getCause());
+                    return;
                 }
                 helper.assertTrue(CreateManufacturing.behaviour(installed).state().rate() == before
                     && DrillEngineering.evaluate(CreateDrillTests.craft(helper, "tconstruct:slimewood").getTag()).rate() == before,
                     "Restored native material pack changed old installation or future crafting");
-                helper.succeed();
-                return null;
-            }, server));
+            }).thenSucceed();
+    }
+
+    private static Throwable combine(Throwable first, Throwable second) {
+        if (first == null) return second;
+        if (second != null && first != second) first.addSuppressed(second);
+        return first;
     }
 }

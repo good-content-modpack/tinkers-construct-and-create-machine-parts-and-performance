@@ -4,6 +4,7 @@ import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.goodcontent.machineparts.tconstruct.NativePartCapture;
 import com.goodcontent.machineparts.tconstruct.NativePartRates;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 import slimeknights.tconstruct.library.materials.MaterialRegistry;
@@ -67,6 +68,11 @@ public final class TrackworkSettings {
         return true;
     }
 
+    public static MachineSettings read(CompoundTag holder, String output) {
+        var settings = SettingsNbt.read(holder, output);
+        return valid(settings, output) ? settings : null;
+    }
+
     public static double property(Object entity, String name) {
         if (!(entity instanceof TrackworkVariant variant)) return 1;
         var settings = variant.manufacturing$settings();
@@ -75,9 +81,8 @@ public final class TrackworkSettings {
     }
 
     public static void install(Object entity, ItemStack stack) {
-        if (!(entity instanceof TrackworkVariant variant)) return;
-        MachineSettings settings = SettingsNbt.read(stack.getTag(), variant.manufacturing$outputId());
-        variant.manufacturing$setSettings(valid(settings, variant.manufacturing$outputId()) ? settings : null);
+        if (!(entity instanceof TrackworkVariant variant) || !SettingsNbt.hasRecord(stack.getTag())) return;
+        variant.manufacturing$setSettings(read(stack.getTag(), variant.manufacturing$outputId()));
         if (entity instanceof com.simibubi.create.foundation.blockEntity.SmartBlockEntity nativeEntity) nativeEntity.sendData();
         if (entity instanceof com.simibubi.create.content.kinetics.base.KineticBlockEntity kinetic
             && kinetic.getLevel() != null && !kinetic.getLevel().isClientSide && kinetic.hasNetwork())

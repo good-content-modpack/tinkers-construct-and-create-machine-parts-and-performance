@@ -57,9 +57,16 @@ public final class BoatSettings {
         return new MachineSettings(output, Map.of(PROPERTY, sum / 3), labels, null);
     }
 
+    public static String hullForChestOutput(String output) {
+        if (output == null || !(output.matches("minecraft:(oak|spruce|birch|jungle|acacia|dark_oak|cherry|mangrove)_chest_boat")
+                || output.equals("minecraft:bamboo_chest_raft")))
+            throw new IllegalArgumentException("Unsupported chest vessel: " + output);
+        return output.replace("_chest_", "_");
+    }
+
     /** Binding stats are empty in TCon. Preserve their identities but inherit the actual hull rating. */
     public static MachineSettings upgrade(String output, ItemStack hull, ItemStack first, ItemStack second) {
-        var id = output.replace("_chest_", "_");
+        var id = hullForChestOutput(output);
         if (!id.equals(String.valueOf(ForgeRegistries.ITEMS.getKey(hull.getItem()))))
             throw new IllegalArgumentException("Wrong hull for chest boat");
         var source = SettingsNbt.read(hull.getTag(), id);

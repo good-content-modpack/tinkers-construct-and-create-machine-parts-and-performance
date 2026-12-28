@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import struct
 import sys
+import tempfile
 from zipfile import ZipFile
 
 RAW_SHA = "5e1ecdb9ef593215de68c41eb5221740a9091f34384801371a5cd1482b328cbe"
@@ -104,13 +105,26 @@ def remap_class(data: bytes, mapping: dict[bytes, bytes], seen: set[bytes]) -> b
 
 def publish(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists() or path.is_symlink():
+    def require_identical() -> None:
         if path.is_symlink() or not path.is_file() or path.read_bytes() != content:
             raise ValueError(f"Refusing different existing generated artifact: {path}")
+
+    if path.exists() or path.is_symlink():
+        require_identical()
         return
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-    with os.fdopen(fd, "wb") as stream:
-        stream.write(content)
+    # An interrupted write may leave an orphan temp, but never the immutable final name.
+    fd, temp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(temp, path)
+        except FileExistsError:
+            require_identical()
+    finally:
+        Path(temp).unlink(missing_ok=True)
 
 
 def main(raw: Path, mapped: Path, srg: Path, root: Path) -> None:

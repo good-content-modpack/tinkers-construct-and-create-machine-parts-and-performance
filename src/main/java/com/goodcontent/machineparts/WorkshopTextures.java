@@ -99,10 +99,11 @@ public final class WorkshopTextures extends AbstractPackResources {
         try (var input = Files.newInputStream(path)) {
             BufferedImage image = ImageIO.read(input);
             if (image == null) throw new IOException("Invalid source image");
+            var tinted = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
             for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
-                image.setRGB(x, y, tint(image.getRGB(x, y), metal));
+                tinted.setRGB(x, y, tint(image.getRGB(x, y), metal));
             }
-            if (!ImageIO.write(image, "png", png)) throw new IOException("No PNG writer available");
+            if (!ImageIO.write(tinted, "png", png)) throw new IOException("No PNG writer available");
         }
         // Publish the image and its animation metadata together, or fall back to the original pair.
         var metadata = path.resolveSibling(path.getFileName() + ".mcmeta");

@@ -65,8 +65,14 @@ public final class NumericEvaluator {
 
     private static Map<String, Double> boat(String output, NumericInputs n) {
         boolean chest = n.function().equals(PREFIX + "minecraft/chest_boat");
-        String hull = chest ? output.replace("_chest_", "_") : output;
-        if (chest && hull.equals(output)) throw new IllegalArgumentException("Not a chest vessel");
+        String hull = output;
+        if (chest) {
+            String suffix;
+            if (output.endsWith("_chest_boat")) suffix = "_boat";
+            else if (output.endsWith("_chest_raft")) suffix = "_raft";
+            else throw new IllegalArgumentException("Not a chest vessel");
+            hull = output.substring(0, output.length() - "_chest".length() - suffix.length()) + suffix;
+        }
         output(hull, Set.of("minecraft:oak_boat", "minecraft:spruce_boat", "minecraft:birch_boat",
             "minecraft:jungle_boat", "minecraft:acacia_boat", "minecraft:dark_oak_boat", "minecraft:cherry_boat",
             "minecraft:mangrove_boat", "minecraft:bamboo_raft"));
@@ -257,6 +263,7 @@ public final class NumericEvaluator {
                 int interval=Math.max(3,Math.min(5,(int)Math.round(4/rate)));
                 rate=4.0/interval;
             }
+            if (item.equals("electrostatic_compressor")) rate = lightningShareRate(rate);
             return Map.of("compression_rate",rate,"pressure_envelope",Math.min(1,r(n,"body",HD)));
         }
         if (!rotor) throw new IllegalArgumentException("Wrong pressure family");
@@ -266,6 +273,9 @@ public final class NumericEvaluator {
         double rate=turbine ? Math.sqrt(Math.sqrt(product*component(n,"blade_south","rotation_rate")*component(n,"blade_east","rotation_rate"))) : Math.sqrt(product);
         return Map.of("rotation_rate",bound(rate));
     }
+    /** A lightning recipient can only retain its native share. */
+    public static double lightningShareRate(double ratedRate) { return Math.min(1, ratedRate); }
+
     private static Map<String,Double> process(String o, NumericInputs n) {
         boolean chemistry=n.function().endsWith("/chemistry");
         output(o,chemistry ? Set.of("pneumaticcraft:etching_tank","pneumaticcraft:fluid_mixer","pneumaticcraft:refinery","pneumaticcraft:refinery_output","pneumaticcraft:thermopneumatic_processing_plant")
@@ -292,18 +302,7 @@ public final class NumericEvaluator {
         return Map.of("work_rate",rate);
     }
     private static Map<String,Double> compressed(String o, NumericInputs n) {
-        if (!o.startsWith("compressedcreativity:")) throw new IllegalArgumentException("Wrong compressed output");
-        String f=n.function(); boolean mesh=f.endsWith("/mesh"), blower=f.endsWith("/blower"), conversion=f.endsWith("/conversion"), pressure=f.endsWith("/pressure_tube");
-        String property=conversion ? "conversion" : pressure ? "pressure_envelope" : "airflow";
-        boolean empty=o.equals("compressedcreativity:mesh_empty"), engine=o.equals("compressedcreativity:compressed_air_engine");
-        Set<String> parts=pressure ? Set.of("plate") : mesh && !empty ? Set.of() : conversion ? Set.of("plate","handle") : Set.of("blade","handle");
-        Map<String,String> components=mesh && !empty ? Map.of("frame","airflow","frame2","airflow") : conversion && engine ? Map.of("rotor","conversion") : Map.of();
-        if (!mesh && !blower && !conversion && !pressure) throw new IllegalArgumentException("Wrong compressed function");
-        shape(n,parts,components);
-        double rate=1.5;
-        for (String role : parts) rate=Math.min(rate,r(n,role,role.equals("blade") || role.equals("plate") && !pressure ? HS : role.equals("plate") ? HD : MS));
-        for (String role : components.keySet()) rate=Math.min(rate,component(n,role,property));
-        return Map.of(property,pressure ? Math.min(1,rate) : rate);
+        return authored(n, AuthoredRatingShape.compressed(o,n.function()));
     }
     private static Map<String,Double> diesel(String o, NumericInputs n) {
         output(o,Set.of("createdieselgenerators:engine_piston","createdieselgenerators:engine_turbocharger","createdieselgenerators:diesel_engine","createdieselgenerators:large_diesel_engine","createdieselgenerators:huge_diesel_engine"));
@@ -398,11 +397,12 @@ public final class NumericEvaluator {
             "trackwork:oleo_wheel","trackwork:phys_track","trackwork:simple_wheel",
             "trackwork:small_simple_wheel","trackwork:suspension_track"));
         shape(n,"hub_suspension");
-        boolean limb=n.parts().get("hub_suspension").containsKey(Measure.LIMB_DRAW_SPEED);
-        Measure load=limb ? Measure.LIMB_DURABILITY : MD, response=limb ? Measure.LIMB_DRAW_SPEED : Measure.HANDLE_ATTACK_SPEED;
         var stats=n.parts().get("hub_suspension");
+        boolean limb=stats.keySet().equals(Set.of(Measure.LIMB_DURABILITY, Measure.LIMB_DRAW_SPEED));
+        if (!limb && !stats.keySet().equals(Set.of(MD, Measure.HANDLE_ATTACK_SPEED)))
+            throw new IllegalArgumentException("Expected one complete native hub stat pair");
+        Measure load=limb ? Measure.LIMB_DURABILITY : MD, response=limb ? Measure.LIMB_DRAW_SPEED : Measure.HANDLE_ATTACK_SPEED;
         var a=stats.get(load); var b=stats.get(response);
-        if (a == null || b == null) throw new IllegalArgumentException("Missing native hub stat pairs");
         double loadRate=limb ? Math.sqrt(a.selected()/a.reference())
             : (1+(float)a.selected())/(1+(float)a.reference());
         double responseRate=(1+(float)b.selected())/(1+(float)b.reference());
@@ -416,36 +416,22 @@ public final class NumericEvaluator {
             ? Set.of("vs_clockwork:air_compressor","vs_clockwork:coal_burner","vs_clockwork:duct","vs_clockwork:exhaust","vs_clockwork:gas_engine","vs_clockwork:gas_nozzle","vs_clockwork:gas_thruster","vs_clockwork:pump_duct","vs_clockwork:valve_duct")
             : Set.of("vs_clockwork:andesite_flap_bearing","vs_clockwork:brass_propeller_bearing","vs_clockwork:gyro","vs_clockwork:juryrigged_propeller_bearing","vs_clockwork:propeller_blade","vs_clockwork:reactionwheel","vs_clockwork:smart_flap_bearing","vs_clockwork:wide_propeller_blade"));
         shape(n,Set.of(gas ? "plate" : "blade","handle"),prep ? Map.of("blank","baseline") : Map.of());
+        if (prep && !Map.of("baseline", 1.0).equals(n.components().get("blank")))
+            throw new IllegalArgumentException("Reaction wheel preparation requires a stock flywheel blank");
         return Map.of(gas ? "gas_transfer" : "actuator_response",bound(.65*r(n,gas ? "plate" : "blade",HS)+.35*r(n,"handle",MS)));
     }
     private static Map<String,Double> base(String o, NumericInputs n) {
-        String f=n.function(); boolean cutter=f.endsWith("/cutting") || f.endsWith("/sawing");
-        boolean airflow=f.endsWith("/airflow"), four=f.endsWith("sifter/frame") || airflow && o.equals("create:propeller");
-        if (four) {
-            Set<String> roles=Set.of("north","east","south","west");
-            var components=new java.util.HashMap<String,String>();
-            for(String role:n.components().keySet()) {
-                if (!roles.contains(role) || !airflow || !o.equals("create:propeller")) throw new IllegalArgumentException("Wrong base component");
-                components.put(role,"airflow");
-            }
-            var parts=new HashSet<>(roles); parts.removeAll(components.keySet());
-            shape(n,parts,components);
-        } else if (n.parts().size()+n.components().size()==1) {
-            var components=new java.util.HashMap<String,String>();
-            for(String role:n.components().keySet()) {
-                if (!(f.endsWith("/mixing") && o.equals("create:mechanical_mixer") && role.equals("whisk")
-                    || airflow && o.equals("create:encased_fan") && role.equals("propeller")))
-                    throw new IllegalArgumentException("Wrong base component");
-                components.put(role,airflow ? "airflow" : "work_rate");
-            }
-            shape(n,n.parts().keySet(),components);
-        } else throw new IllegalArgumentException("Wrong base role count");
-        Measure measure=cutter ? HS : f.endsWith("sifter/frame") || f.endsWith("/mixing") ? MS
-            : f.endsWith("/pumping") ? MD : HS;
+        return authored(n, AuthoredRatingShape.base(o,n.function()));
+    }
+    private static Map<String,Double> authored(NumericInputs n, AuthoredRatingShape selected) {
+        var property=selected.property();
+        var components=new java.util.HashMap<String,String>();
+        selected.components().keySet().forEach(role->components.put(role,property));
+        shape(n,selected.parts(),components);
         double rate=1.5;
-        for(String role:n.parts().keySet()) rate=Math.min(rate,r(n,role,measure));
-        for(String role:n.components().keySet()) rate=Math.min(rate,component(n,role,airflow ? "airflow" : "work_rate"));
-        return Map.of(airflow ? "airflow" : f.endsWith("/pumping") ? "pressure" : "work_rate",rate);
+        for(String role:selected.parts()) rate=Math.min(rate,r(n,role,selected.measure(role)));
+        for(String role:components.keySet()) rate=Math.min(rate,component(n,role,property));
+        return Map.of(property,property.equals("pressure_envelope") ? Math.min(1,rate) : rate);
     }
     private static double direct(NumericInputs n, String role, Measure measure) {
         var stat=n.parts().get(role).get(measure);

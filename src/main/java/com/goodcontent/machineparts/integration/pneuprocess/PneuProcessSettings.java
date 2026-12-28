@@ -74,7 +74,8 @@ public final class PneuProcessSettings {
     /** Already-baked native rotor motion can contribute without rereading its consumed parts. */
     public static double motionRate(double handleRate, double rotorProduct, int rotorCount) {
         if (!Double.isFinite(handleRate) || handleRate < .75 || handleRate > 1.5
-            || rotorCount < 0 || rotorCount > 2 || !Double.isFinite(rotorProduct) || rotorProduct <= 0)
+            || rotorCount < 0 || rotorCount > 2 || !Double.isFinite(rotorProduct)
+            || rotorProduct < Math.pow(.75, rotorCount) || rotorProduct > Math.pow(1.5, rotorCount))
             throw new IllegalArgumentException("Invalid moving component rate");
         return rotorCount == 0 ? handleRate : Math.sqrt(handleRate * Math.pow(rotorProduct, 1d / rotorCount));
     }

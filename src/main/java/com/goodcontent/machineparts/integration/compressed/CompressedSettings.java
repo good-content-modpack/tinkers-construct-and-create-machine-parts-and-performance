@@ -1,8 +1,8 @@
 package com.goodcontent.machineparts.integration.compressed;
 
+import com.goodcontent.machineparts.api.AuthoredRatingShape;
 import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.tconstruct.NativePartRates;
-import com.goodcontent.machineparts.tconstruct.NativePartRates.Measure;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -14,21 +14,10 @@ import java.util.*;
 public final class CompressedSettings {
     private CompressedSettings() {}
     public static MachineSettings bake(String output, String function, Map<String, ItemStack> inputs) {
-        if (!output.startsWith("compressedcreativity:") || !MaterialRegistry.isFullyLoaded())
-            throw new IllegalArgumentException("Unavailable Compressed Creativity parts");
-        String property = switch (function) {
-            case "machine_parts:compressedcreativity/blower", "machine_parts:compressedcreativity/mesh" -> "airflow";
-            case "machine_parts:compressedcreativity/conversion" -> "conversion";
-            case "machine_parts:compressedcreativity/pressure_tube" -> "pressure_envelope";
-            default -> throw new IllegalArgumentException("Unknown compressed function");
-        };
-        Set<String> required = switch (function) {
-            case "machine_parts:compressedcreativity/blower" -> Set.of("blade", "handle");
-            case "machine_parts:compressedcreativity/mesh" -> output.equals("compressedcreativity:mesh_empty") ? Set.of("blade", "handle") : Set.of("frame", "frame2");
-            case "machine_parts:compressedcreativity/conversion" -> output.equals("compressedcreativity:engine_rotor") ? Set.of("plate", "handle") : output.equals("compressedcreativity:compressed_air_engine") ? Set.of("plate", "handle", "rotor") : Set.of("plate", "handle");
-            default -> Set.of("plate");
-        };
-        if (!inputs.keySet().equals(required)) throw new IllegalArgumentException("Wrong compressed working assembly");
+        var shape = AuthoredRatingShape.compressed(output, function);
+        shape.requireBindings(inputs.keySet());
+        if (!MaterialRegistry.isFullyLoaded()) throw new IllegalArgumentException("Unavailable Compressed Creativity parts");
+        String property = shape.property();
         var labels = new LinkedHashMap<String, String>();
         double rate = 1.5;
         for (var input : inputs.entrySet()) {
@@ -36,8 +25,8 @@ public final class CompressedSettings {
             var key = ForgeRegistries.ITEMS.getKey(stack.getItem());
             if (key == null) throw new IllegalArgumentException("Unknown component");
             String id = key.toString();
-            if (role.equals("frame") || role.equals("frame2") || role.equals("rotor")) {
-                String expected = role.startsWith("frame") ? "compressedcreativity:mesh_empty" : "compressedcreativity:engine_rotor";
+            String expected = shape.components().get(role);
+            if (expected != null) {
                 if (!id.equals(expected)) throw new IllegalArgumentException("Wrong preassembled component");
                 var existing = SettingsNbt.read(stack.getTag(), expected);
                 // Legacy/unconfigured components are valid native assemblies at reference performance.
@@ -64,10 +53,7 @@ public final class CompressedSettings {
             // Approximate native stat proxies, never a manufactured per-material
             // airflow, conversion or certified pressure rating. Structural plate
             // durability can only reduce, not raise, the native pressure tier.
-            Measure measure = role.equals("blade") || role.equals("plate") && !property.equals("pressure_envelope")
-                ? Measure.HEAD_MINING_SPEED
-                : role.equals("plate") ? Measure.HEAD_DURABILITY : Measure.HANDLE_MINING_SPEED;
-            rate = boundedPartRate(rate, NativePartRates.relative(part, stack, measure));
+            rate = boundedPartRate(rate, NativePartRates.relative(part, stack, shape.measure(role)));
         }
         // Preserve saved property keys and inherited component rates. Never
         // exceed the native pressure tier, even with a stronger plate.

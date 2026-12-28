@@ -1,6 +1,5 @@
 package com.goodcontent.machineparts.mixin;
 
-import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
 import net.minecraft.world.item.ItemStack;
@@ -28,6 +27,8 @@ public abstract class CompressedMeshAssemblyMixin {
         if (existing == null || !existing.properties().keySet().equals(java.util.Set.of("airflow"))) return;
         double flow = existing.properties().get("airflow");
         if (!Double.isFinite(flow) || flow < .75 || flow > 1.5) return;
-        SettingsNbt.write(output.getOrCreateTag(), SettingsNbt.inherit(outputId.toString(), "airflow", existing));
+        var inherited = SettingsNbt.tryInheritedRecord(outputId.toString(), "airflow", existing);
+        // A longer destination ID may not fit a legacy record. Keep the native result intact.
+        if (inherited != null) output.getOrCreateTag().put(SettingsNbt.KEY, inherited);
     }
 }

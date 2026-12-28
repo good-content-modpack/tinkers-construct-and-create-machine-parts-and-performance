@@ -11,7 +11,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Apply the drive to native water-channel speed, never replace native shallow-water geometry. */
 @Mixin(targets = "dev.murad.shipping.entity.custom.vessel.tug.AbstractTugEntity", remap = false)
-public abstract class LittleLogisticsTugMixin {
+public abstract class LittleLogisticsTugMixin implements LittleLogisticsRuntime.RatedOwner {
+    @org.spongepowered.asm.mixin.Unique private final com.goodcontent.machineparts.persistence.SettingsViewCache<Double> manufacturing$rates =
+        new com.goodcontent.machineparts.persistence.SettingsViewCache<>();
+    @Override public com.goodcontent.machineparts.persistence.SettingsViewCache<Double> manufacturing$rateCache() { return manufacturing$rates; }
     @Inject(method = "swimSpeed", at = @At("RETURN"), cancellable = true)
     private void manufacturing$swim(CallbackInfoReturnable<Double> cir) {
         cir.setReturnValue(cir.getReturnValueD() * LittleLogisticsRuntime.rate((Entity) (Object) this));

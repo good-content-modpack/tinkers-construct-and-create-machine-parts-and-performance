@@ -17,9 +17,10 @@ public abstract class CreatebulkEjectorStressMixin {
     @Shadow protected float lastStressApplied;
     @Inject(method = "calculateStressApplied", at = @At("RETURN"), cancellable = true)
     private void manufacturing$launcherStress(CallbackInfoReturnable<Float> callback) {
+        float nativeStress = callback.getReturnValueF();
+        float adjusted;
         if ((Object) this instanceof EjectorBlockEntity ejector) {
-            lastStressApplied = BulkNative.launcherStress(ejector, callback.getReturnValueF());
-            callback.setReturnValue(lastStressApplied);
+            adjusted = BulkNative.launcherStress(ejector, nativeStress);
         } else if ((Object) this instanceof CrushingWheelBlockEntity wheel) {
             var variant = KineticVariantBehaviour.get(wheel);
             var settings = variant == null ? null : variant.settings();
@@ -28,8 +29,10 @@ public abstract class CreatebulkEjectorStressMixin {
             if (!Double.isFinite(load) || load < .75 || load > 1.5) return;
             // The shared generic kinetic hook excludes wheels; only the separately
             // baked load multiplies Create's native stress, exactly once.
-            lastStressApplied = (float) (callback.getReturnValueF() * load);
-            callback.setReturnValue(lastStressApplied);
-        }
+            adjusted = (float) (nativeStress * load);
+        } else return;
+        if (!Float.isFinite(adjusted) || adjusted == nativeStress) return;
+        lastStressApplied = adjusted;
+        callback.setReturnValue(adjusted);
     }
 }

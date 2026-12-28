@@ -26,13 +26,13 @@ import java.util.Map;
 public final class Wave2CoreSettingsTests {
     private static MachineSettings press(double rate) {
         var numeric = new NumericInputs("machine_parts:create/pressing",
-            Map.of("plate", Map.of(Measure.HEAD_MINING_SPEED, new NumericInputs.Stat(rate, 1))), Map.of());
+            Map.of("working_surface", Map.of(Measure.HEAD_MINING_SPEED, new NumericInputs.Stat(rate, 1))), Map.of());
         return new MachineSettings("create:mechanical_press", Map.of("work_rate", rate), Map.of(), null, numeric);
     }
     private static MachineSettings whisk(double rate) {
         var numeric = new NumericInputs("machine_parts:create/mixing",
-            Map.of("handle", Map.of(Measure.HANDLE_MINING_SPEED, new NumericInputs.Stat(rate - 1, 0))), Map.of());
-        return new MachineSettings("create:whisk", Map.of("work_rate", rate), Map.of("handle", "tconstruct:wood"), null, numeric);
+            Map.of("shaft", Map.of(Measure.HANDLE_MINING_SPEED, new NumericInputs.Stat(rate - 1, 0))), Map.of());
+        return new MachineSettings("create:whisk", Map.of("work_rate", rate), Map.of("shaft", "tconstruct:wood"), null, numeric);
     }
     @GameTest(template = "drill_workshop")
     public static void wrongNativePropertyFallsBackWithoutDestroyingTag(GameTestHelper helper) {
@@ -53,7 +53,7 @@ public final class Wave2CoreSettingsTests {
         }
         SettingsNbt.write(holder, press(1.5));
         holder.getCompound(SettingsNbt.KEY).putString("function", "machine_parts:create/airflow");
-        helper.assertTrue(SettingsNbt.read(holder, "create:mechanical_press") != null, "Wrong-property control must be valid v2 NBT");
+        helper.assertTrue(SettingsNbt.read(holder, "create:mechanical_press") == null, "Foreign function must fail v2 replay for a press");
         var original = holder.get(SettingsNbt.KEY).copy();
         behaviour.read(holder, false);
         helper.assertTrue(behaviour.settings() == null && behaviour.rate() == 1, "Foreign property changed native press work");
@@ -63,7 +63,7 @@ public final class Wave2CoreSettingsTests {
 
         SettingsNbt.write(holder, press(1.5));
         helper.assertTrue(SettingsNbt.read(holder, "create:mechanical_press") != null, "Invalid-stat control did not start valid");
-        holder.getCompound(SettingsNbt.KEY).getCompound("parts").getCompound("plate")
+        holder.getCompound(SettingsNbt.KEY).getCompound("parts").getCompound("working_surface")
             .getCompound("HEAD_MINING_SPEED").putDouble("reference", 0);
         original = holder.get(SettingsNbt.KEY).copy();
         behaviour.read(holder, false);
@@ -114,7 +114,7 @@ public final class Wave2CoreSettingsTests {
         helper.assertTrue(plain.rate() == 1, "Unconfigured native whisk no longer has baseline rate");
         SettingsNbt.write(whisk.getOrCreateTag(), whisk(1.5));
         var inherited = PartSettings.bake("create:mechanical_mixer", "machine_parts:create/mixing", Map.of("whisk", whisk));
-        helper.assertTrue(inherited.rate() == 1.5 && "tconstruct:wood".equals(inherited.materials().get("whisk_handle")),
+        helper.assertTrue(inherited.rate() == 1.5 && "tconstruct:wood".equals(inherited.materials().get("whisk_shaft")),
             "Mixer lost configured native whisk rate/labels");
         whisk.getTag().getCompound(SettingsNbt.KEY).putString("function", "machine_parts:create/pumping");
         boolean rejected = false;

@@ -12,7 +12,13 @@ import java.util.*;
 /** Fixed per-build settings; neither the network nor a placed block reads materials. */
 public final class PowergridPartSettings {
     private PowergridPartSettings() {}
-    public static MachineSettings bake(String output, String function, Map<String, ItemStack> inputs) {
+    private record Shape(String property, Map<String, String> nativeParts, int coils) {}
+
+    static void validateShape(String output, String function, Set<String> roles) {
+        shape(output, function, roles);
+    }
+
+    private static Shape shape(String output, String function, Set<String> bindings) {
         String property;
         Map<String, String> roles;
         switch (function) {
@@ -33,12 +39,18 @@ public final class PowergridPartSettings {
             }
             default -> throw new IllegalArgumentException("Wrong function");
         }
-        if (!MaterialRegistry.isFullyLoaded()) throw new IllegalArgumentException("Materials not loaded");
-        boolean heater = function.equals("machine_parts:powergrid/heating");
-        int coilCount = heater ? output.equals("powergrid:basin_heater") ? 5 : 2 : 0;
+        int coilCount = property.equals("thermal_mass_ratio") ? output.equals("powergrid:basin_heater") ? 5 : 2 : 0;
         var expected = new HashSet<>(roles.keySet());
         for (int i = 0; i < coilCount; i++) expected.add("coil_" + i);
-        if (!inputs.keySet().equals(expected)) throw new IllegalArgumentException("Wrong part bindings");
+        if (!bindings.equals(expected)) throw new IllegalArgumentException("Wrong part bindings: expected " + expected);
+        return new Shape(property, roles, coilCount);
+    }
+
+    public static MachineSettings bake(String output, String function, Map<String, ItemStack> inputs) {
+        var shape = shape(output, function, inputs.keySet());
+        if (!MaterialRegistry.isFullyLoaded()) throw new IllegalArgumentException("Materials not loaded");
+        var roles = shape.nativeParts();
+        boolean heater = shape.coils() > 0;
         var labels = new HashMap<String, String>();
         double rotorRate = 1, shaftRate = 1, surfaceRate = 1, thermalRate = 1;
         for (var role : roles.entrySet()) {
@@ -61,10 +73,10 @@ public final class PowergridPartSettings {
             labels.put(role.getKey(), label);
         }
         var values = new HashMap<String, Double>();
-        values.put(property, heater ? thermalRate : roles.size() == 2 ? generatorRate(shaftRate, surfaceRate) : rotorRate);
+        values.put(shape.property(), heater ? thermalRate : roles.size() == 2 ? generatorRate(shaftRate, surfaceRate) : rotorRate);
         if (heater) {
             double coilRatio = 1.5;
-            for (int i = 0; i < coilCount; i++) {
+            for (int i = 0; i < shape.coils(); i++) {
                 var stack = inputs.get("coil_" + i);
                 var id = stack == null ? null : ForgeRegistries.ITEMS.getKey(stack.getItem());
                 if (id == null || !id.toString().equals("powergrid:resistive_coil")) throw new IllegalArgumentException("Wrong heater resistor");

@@ -9,6 +9,7 @@ import sys
 EXCLUDED = {'build', '.gradle', '.git', 'docs', 'generated', 'logs', 'run', 'runs',
             'native-evidence', 'test', 'tests', 'gametest', 'gameTest', 'testFixtures'}
 TEST_TREES = {'test', 'tests', 'gametest', 'gameTest', 'testFixtures'}
+REQUIRED_INPUTS = {'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties'}
 
 def production(path):
     parts = path.split('/')
@@ -17,18 +18,26 @@ def production(path):
     return (parts[0] not in EXCLUDED and not path.lower().endswith('.md')
             and not path.endswith('.log') and path not in {'.gitignore', '.gitattributes', 'LICENSE', 'LICENSE.txt'})
 
-def fingerprint(root):
+def production_paths(root):
     if (root / '.git').exists():
         raw = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root)
-        paths = set(raw.decode().split('\0'))
+        paths = set(os.fsdecode(raw).split('\0'))
+        # Gradle reads these source roots and wrapper inputs independently of Git ignore rules.
+        paths.update(path.relative_to(root).as_posix() for path in (root / 'src').rglob('*')
+                     if path.is_file() or path.is_symlink())
+        paths.update(relative for relative in REQUIRED_INPUTS if (root / relative).exists())
     else:
         paths = set()
         for directory, dirs, files in os.walk(root):
             rel = Path(directory).relative_to(root)
             dirs[:] = [d for d in dirs if production((rel / d).as_posix() + '/')]
             paths.update((rel / file).as_posix() for file in files)
+    return sorted(p for p in paths if p and production(p))
+
+
+def fingerprint(root):
     digest = hashlib.sha256()
-    for relative in sorted(p for p in paths if p and production(p)):
+    for relative in production_paths(root):
         path = root / relative
         digest.update(relative.encode()); digest.update(b'\0')
         digest.update(b'\1' if os.access(path, os.X_OK) else b'\0')

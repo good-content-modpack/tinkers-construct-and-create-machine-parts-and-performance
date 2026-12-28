@@ -35,7 +35,7 @@ final class RecipeQualifications {
         var result = new java.util.ArrayList<com.goodcontent.machineparts.api.TransferPlan.QualificationMove>();
         for (var element : array) {
             var move = GsonHelper.convertToJsonObject(element, "qualification transfer");
-            result.add(new com.goodcontent.machineparts.api.TransferPlan.QualificationMove(GsonHelper.getAsInt(move, "slot"), GsonHelper.getAsString(move, "qualification")));
+            result.add(new com.goodcontent.machineparts.api.TransferPlan.QualificationMove(RecipeWireBounds.exactInt(move, "slot"), GsonHelper.getAsString(move, "qualification")));
         }
         return java.util.List.copyOf(result);
     }

@@ -15,7 +15,7 @@ public final class PartVariantSerializer implements RecipeSerializer<PartVariant
         var parts = new ArrayList<PartVariantRecipe.Part>();
         for (var entry : entries) {
             var part = GsonHelper.convertToJsonObject(entry, "part");
-            parts.add(new PartVariantRecipe.Part(GsonHelper.getAsString(part, "role"), GsonHelper.getAsInt(part, "slot")));
+            parts.add(new PartVariantRecipe.Part(GsonHelper.getAsString(part, "role"), RecipeWireBounds.exactInt(part, "slot")));
         }
         return new PartVariantRecipe(vanilla.fromJson(id, json), GsonHelper.getAsString(json, "function"), parts);
     }

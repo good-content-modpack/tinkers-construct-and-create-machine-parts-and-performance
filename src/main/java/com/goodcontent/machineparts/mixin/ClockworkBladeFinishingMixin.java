@@ -24,6 +24,7 @@ public abstract class ClockworkBladeFinishingMixin {
             && !id.equals("vs_clockwork:wide_propeller_blade_finish")) return;
         ItemStack finished = callback.getReturnValue();
         if (finished == null || finished.isEmpty()) return;
+        if (finished.getCount() != 1) { callback.setReturnValue(ItemStack.EMPTY); return; }
         String output = String.valueOf(ForgeRegistries.ITEMS.getKey(finished.getItem()));
         ItemStack blank = ItemStack.EMPTY;
         for (int i = 0; i < grid.getContainerSize(); i++) {

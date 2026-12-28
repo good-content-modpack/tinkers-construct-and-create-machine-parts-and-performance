@@ -25,13 +25,13 @@ public abstract class PowergridHeatMassMixin {
     @Inject(method = "electricalTick", at = @At("HEAD"))
     private void manufacturing$afterLoad(CallbackInfo ci) {
         if (manufacturing$loadedThermalRating) return;
-        manufacturing$loadedThermalRating = true;
         var be = (BlockEntity) (Object) this;
         var thermal = BlockEntityBehaviour.get((SmartBlockEntity) be, ThermalBehaviour.TYPE);
         if (thermal == null) return;
         var id = ForgeRegistries.BLOCKS.getKey(be.getBlockState().getBlock());
         float mass = id != null && id.getPath().equals("basin_heater") ? 2f : ThermalValues.getMass(be.getBlockState().getBlock());
         thermal.setThermalMass((float) (mass / PowergridRatings.ratio(be, "thermal_mass_ratio")));
+        manufacturing$loadedThermalRating = true;
     }
     @ModifyArg(method = "specifyThermalBehaviour", at = @At(value = "INVOKE", target = "Lorg/patryk3211/powergrid/electricity/base/ThermalBehaviour;always(Lcom/simibubi/create/foundation/blockEntity/SmartBlockEntity;FFF)Lorg/patryk3211/powergrid/electricity/base/ThermalBehaviour;"), index = 1)
     private float manufacturing$thermalMass(float nativeMass) {

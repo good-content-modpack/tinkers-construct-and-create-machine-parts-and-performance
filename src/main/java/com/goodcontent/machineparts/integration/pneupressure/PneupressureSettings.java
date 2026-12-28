@@ -68,6 +68,7 @@ public final class PneupressureSettings {
                 int interval = Math.max(3, Math.min(5, (int) Math.round(4 / rate)));
                 rate = 4.0 / interval; // Display the actual whole-tick manual cooldown ratio.
             }
+            if (name.equals("electrostatic_compressor")) rate = com.goodcontent.machineparts.api.NumericEvaluator.lightningShareRate(rate);
             return new MachineSettings(output, Map.of("compression_rate", rate,
                 "pressure_envelope", Math.min(1, pressureBody)), labels, null);
         }

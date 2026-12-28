@@ -28,7 +28,8 @@ public record MachineSettings(String output, Map<String, Double> properties, Map
         if (harvestTier != null) Identifiers.id(harvestTier);
     }
     public double rate() {
-        double rate = properties.getOrDefault("work_rate", properties.getOrDefault("airflow", properties.getOrDefault("pressure", 1.0)));
+        double rate = output.equals("create:weighted_ejector") ? properties.getOrDefault("recharge_rate", 1.0)
+            : properties.getOrDefault("work_rate", properties.getOrDefault("airflow", properties.getOrDefault("pressure", 1.0)));
         return rate >= .75 && rate <= 1.5 ? rate : 1;
     }
 }

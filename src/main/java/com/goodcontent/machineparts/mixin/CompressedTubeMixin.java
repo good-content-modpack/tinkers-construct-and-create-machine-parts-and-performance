@@ -2,6 +2,8 @@ package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.integration.compressed.CompressedVariant;
+import com.goodcontent.machineparts.integration.compressed.TubeCost;
+import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.lgmrszd.compressedcreativity.blocks.bracketed_pressure_tube.BracketedPressureTubeBlock;
 import com.lgmrszd.compressedcreativity.blocks.bracketed_pressure_tube.BracketedPressureTubeBlockEntity;
@@ -43,11 +45,6 @@ public final class CompressedTubeMixin {
     @Mixin(value = BracketedPressureTubeBlock.class, remap = false)
     public abstract static class BracketApplication {
         @Unique private static final ThreadLocal<MachineSettings> manufacturing$beforeRemoval = new ThreadLocal<>();
-        @Unique private static boolean manufacturing$validEnvelope(MachineSettings settings) {
-            if (settings == null || !settings.properties().keySet().equals(java.util.Set.of("pressure_envelope"))) return false;
-            double value = settings.properties().get("pressure_envelope");
-            return Double.isFinite(value) && value >= .75 && value <= 1;
-        }
         @Inject(method = "removeBracket", at = @At("HEAD"))
         private void manufacturing$captureTube(BlockGetter world, BlockPos pos, boolean inWorld, CallbackInfoReturnable<Optional<ItemStack>> result) {
             manufacturing$beforeRemoval.remove();
@@ -56,7 +53,7 @@ public final class CompressedTubeMixin {
                 var id = ForgeRegistries.BLOCKS.getKey(tube.getBlockState().getBlock());
                 if (id != null) {
                     var settings = SettingsNbt.read(tube.saveWithoutMetadata(), id.toString());
-                    if (manufacturing$validEnvelope(settings)) manufacturing$beforeRemoval.set(settings);
+                    if (TubeCost.validEnvelope(settings)) manufacturing$beforeRemoval.set(settings);
                 }
             }
         }
@@ -73,25 +70,27 @@ public final class CompressedTubeMixin {
         }
         @Inject(method = "getRequiredItems", at = @At("RETURN"), cancellable = true)
         private void manufacturing$schematicConfiguredNativeTube(BlockState state, net.minecraft.world.level.block.entity.BlockEntity entity,
-            CallbackInfoReturnable<com.simibubi.create.content.schematics.requirement.ItemRequirement> result) {
-            if (!(entity instanceof BracketedPressureTubeBlockEntity tube)) return;
+            CallbackInfoReturnable<ItemRequirement> result) {
+            if (!(entity instanceof BracketedPressureTubeBlockEntity tube) || !tube.getBlockState().is(state.getBlock())) return;
             var sourceId = ForgeRegistries.BLOCKS.getKey(state.getBlock());
             if (sourceId == null) return;
             var settings = SettingsNbt.read(tube.saveWithoutMetadata(), sourceId.toString());
-            if (!manufacturing$validEnvelope(settings)) return;
-            var nativeItem = ((BracketedPressureTubeBlock) (Object) this).getCloneItemStack(state, null, tube.getLevel(), tube.getBlockPos(), null);
+            if (!TubeCost.validEnvelope(settings)) return;
+            var nativeCost = result.getReturnValue();
+            if (nativeCost.isInvalid() || nativeCost.getRequiredItems().size() != 1) return;
+            var required = nativeCost.getRequiredItems().get(0);
+            var nativeItem = required.stack.copy();
             var itemId = ForgeRegistries.ITEMS.getKey(nativeItem.getItem());
             if (itemId == null || !itemId.getNamespace().equals("pneumaticcraft")) return;
+            var encoded = SettingsNbt.tryInheritedRecord(itemId.toString(), TubeCost.PROPERTY, settings);
+            if (encoded == null) { result.setReturnValue(ItemRequirement.INVALID); return; }
+            nativeItem.getOrCreateTag().put(SettingsNbt.KEY, encoded);
             var wanted = SettingsNbt.read(nativeItem.getTag(), itemId.toString());
-            if (wanted == null) return;
-            result.setReturnValue(new com.simibubi.create.content.schematics.requirement.ItemRequirement(
-                new com.simibubi.create.content.schematics.requirement.ItemRequirement.StackRequirement(nativeItem,
-                    com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType.CONSUME) {
-                    @Override public boolean matches(ItemStack offered) {
-                        return offered.is(stack.getItem()) && java.util.Objects.equals(wanted,
-                            SettingsNbt.read(offered.getTag(), itemId.toString()));
-                    }
-                }));
+            result.setReturnValue(new ItemRequirement(new ItemRequirement.StackRequirement(nativeItem, required.usage) {
+                @Override public boolean matches(ItemStack offered) {
+                    return offered.is(stack.getItem()) && TubeCost.matches(itemId.toString(), wanted, offered.getTag());
+                }
+            }));
         }
         @Inject(method = "getCloneItemStack", at = @At("RETURN"))
         private void manufacturing$pickConfiguredNativeTube(BlockState state, net.minecraft.world.phys.HitResult ray,
@@ -102,8 +101,7 @@ public final class CompressedTubeMixin {
             var outputId = ForgeRegistries.ITEMS.getKey(result.getReturnValue().getItem());
             if (sourceId == null || outputId == null || !outputId.getNamespace().equals("pneumaticcraft")) return;
             var settings = SettingsNbt.read(tube.saveWithoutMetadata(), sourceId.toString());
-            if (!manufacturing$validEnvelope(settings)) return;
-            double envelope = settings.properties().get("pressure_envelope");
+            if (!TubeCost.validEnvelope(settings)) return;
             SettingsNbt.write(result.getReturnValue().getOrCreateTag(),
                 SettingsNbt.inherit(outputId.toString(), "pressure_envelope", settings));
         }
@@ -114,7 +112,7 @@ public final class CompressedTubeMixin {
             var targetId = ForgeRegistries.BLOCKS.getKey(target.getBlock());
             MachineSettings source = before == null || sourceId == null ? null : SettingsNbt.read(before.saveWithoutMetadata(), sourceId.toString());
             CCMisc.setBlockAndUpdateKeepAir(level, pos, target);
-            if (!manufacturing$validEnvelope(source) || targetId == null || !targetId.getNamespace().equals("compressedcreativity")) return;
+            if (!TubeCost.validEnvelope(source) || targetId == null || !targetId.getNamespace().equals("compressedcreativity")) return;
             double envelope = source.properties().get("pressure_envelope");
             var result = new net.minecraft.nbt.CompoundTag();
             SettingsNbt.write(result, SettingsNbt.inherit(targetId.toString(), "pressure_envelope", source));

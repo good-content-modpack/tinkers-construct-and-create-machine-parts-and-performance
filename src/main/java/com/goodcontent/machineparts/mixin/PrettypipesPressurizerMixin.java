@@ -34,6 +34,6 @@ public abstract class PrettypipesPressurizerMixin implements PrettypipesPressuri
 
     @Inject(method = "load", at = @At("TAIL"), remap = true)
     private void betterManufacturing$load(CompoundTag tag, CallbackInfo ci) {
-        betterManufacturing$settings = SettingsNbt.read(tag, "prettypipes:pressurizer");
+        betterManufacturing$settings = PrettypipesRates.readPressurizer(tag);
     }
 }

@@ -25,12 +25,54 @@ def tree(path):
     return digest.hexdigest()
 
 
-def receipt(root, fixture, expected):
+PROFILES = {'core', 'create', 'create_bumblezone', 'create_powergrid', 'catalogue', 'fluids', 'pneu'}
+
+
+def require_profile_manifests(fixture, profile):
+    if profile not in PROFILES:
+        raise ValueError('Unknown native fixture profile: ' + profile)
+    filenames = [] if profile == 'core' else ['production-scripts.txt', 'production-pack-inputs.txt']
+    if profile == 'fluids':
+        filenames.append('native-owner-inputs.txt')
+    for name in filenames:
+        manifest = fixture / name
+        if not manifest.is_file() or not manifest.read_text().strip():
+            raise ValueError(f'{profile} native fixture requires nonempty {name}')
+
+
+def pack_entries(pack_root, fixture):
+    entries = {}
+    for line in (fixture / 'production-pack-inputs.txt').read_text().splitlines():
+        relative, expected_hash = line.split('\t', 1)
+        path = Path(relative)
+        if path.is_absolute() or '..' in path.parts or relative in entries:
+            raise ValueError('Invalid production pack data entry: ' + relative)
+        for label, base in (('Production', pack_root), ('Staged', fixture / 'kubejs')):
+            candidate = base / relative
+            if not candidate.is_file() or sha(candidate) != expected_hash:
+                raise ValueError(f'{label} pack data changed during native run: {relative}')
+        entries[relative] = expected_hash
+    if not entries:
+        raise ValueError('Empty positive-profile pack data selection')
+    return entries
+
+
+def assert_roster(text, expected, expected_ids):
+    if len(set(expected_ids)) != expected or len(expected_ids) != expected or any(not name for name in expected_ids):
+        raise ValueError('Invalid reviewed native test IDs')
+    matches = re.findall(r'(?m)MANUFACTURING_NATIVE_ROSTER ([a-z0-9_.,]+)$', text)
+    if matches != [','.join(sorted(expected_ids))]:
+        raise ValueError('Discovered native test IDs differ from reviewed roster')
+
+
+def receipt(root, fixture, expected, profile, expected_ids):
+    require_profile_manifests(fixture, profile)
     log = fixture / 'logs/latest.log'
     text = log.read_text()
     if re.findall(r'(\d+) GAME TESTS COMPLETE', text) != [str(expected)]: raise ValueError('Wrong completed population')
     if re.findall(r'All (\d+) required tests passed', text) != [str(expected)]: raise ValueError('Not all required tests passed')
     if 'Game test server shutting down' not in text: raise ValueError('No normal shutdown')
+    assert_roster(text, expected, expected_ids)
     identity = dict(line.split('=', 1) for line in (root / 'build/resources/main/META-INF/better-content-source.properties').read_text().splitlines())
     current = fingerprint(root)
     if current != identity['production_fingerprint']: raise ValueError('Source changed after resource compilation')
@@ -46,21 +88,12 @@ def receipt(root, fixture, expected):
     with_sifter = any(dep['artifact'].startswith('createsifter-') for dep in dependencies)
     if with_sifter != (fixture / 'sifter-fixture-identity.json').is_file(): raise ValueError('Sifter fixture dependency/identity mismatch')
     pack_scripts = {}
-    pack_data = {}
     owner_outputs = {}
     pack_root = root.parent.parent / 'good-content-modpack' / 'kubejs'
-    pack_list = fixture / 'production-pack-inputs.txt'
-    if pack_list.is_file():
-        for line in pack_list.read_text().splitlines():
-            relative, expected_hash = line.split('\t', 1)
-            source = pack_root / relative
-            if not source.is_file() or sha(source) != expected_hash:
-                raise ValueError('Production pack data changed during native run: ' + relative)
-            pack_data[relative] = expected_hash
-        if not pack_data: raise ValueError('Empty positive-profile pack data selection')
-    native_owners = fixture / 'native-owner-inputs.txt'
+    pack_data = pack_entries(pack_root, fixture) if profile != 'core' else {}
     dev_adpother = None
-    if native_owners.is_file():
+    if profile == 'fluids':
+        native_owners = fixture / 'native-owner-inputs.txt'
         for name in native_owners.read_text().splitlines():
             owner = Path(name)
             owner_outputs[owner.relative_to(root.parent.parent).as_posix()] = tree(owner)
@@ -84,8 +117,8 @@ def receipt(root, fixture, expected):
             raise ValueError('Native classpath does not contain exactly the verified dev AdPother')
         dev_adpother = {'raw_provenance': raw, 'mapped_provenance': mapped,
                         'scope': 'LOCAL_ONLY_DEV_FIELD_MAPPING; NOT PRODUCTION_OR_REDISTRIBUTION'}
-    script_list = fixture / 'production-scripts.txt'
-    if script_list.is_file():
+    if profile != 'core':
+        script_list = fixture / 'production-scripts.txt'
         for relative in script_list.read_text().splitlines():
             original, copied = pack_root / relative, fixture / 'kubejs' / relative
             if not original.is_file() or not copied.is_file() or sha(original) != sha(copied):
@@ -96,21 +129,23 @@ def receipt(root, fixture, expected):
             raise ValueError('Positive profile is missing real KubeJS runtime')
     scope = 'selected_family_production_kubejs_userdev' if pack_scripts else ('core_create_drill_sifter_userdev' if with_sifter else ('core_and_create_drill_userdev' if with_create else 'core_contracts_and_tinkers_crafting_only'))
     return {'schema': 'machine_parts.core_fixture.v1', 'status': 'passed',
-            'launch_mode': 'forge_userdev', 'scope': scope,
+            'launch_mode': 'forge_userdev', 'scope': scope, 'profile': profile,
             'compiled_inputs': inputs, 'production_kubejs_scripts': pack_scripts,
             'production_pack_data': pack_data, 'native_owner_outputs': owner_outputs,
             'dev_adpother_provenance': dev_adpother,
             'create_fixture_identity': json.loads((fixture / 'create-fixture-identity.json').read_text()) if with_create else None,
             'sifter_fixture_identity': json.loads((fixture / 'sifter-fixture-identity.json').read_text()) if with_sifter else None,
-            'full_roster_accepted': False, 'test_count': expected, 'fixture_id': fixture.name,
+            'full_roster_accepted': False, 'test_count': expected, 'test_ids': sorted(expected_ids), 'fixture_id': fixture.name,
             'production_fingerprint': current, 'log_sha256': sha(log), 'runtime_dependencies': dependencies,
             'compiled_classes_sha256': tree(root / 'build/classes/java/main'),
             'resources_sha256': tree(root / 'build/resources/main')}
 
 
 if __name__ == '__main__':
-    root, fixture, expected = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), int(sys.argv[3])
+    root, fixture, expected, profile = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), int(sys.argv[3]), sys.argv[4]
     output = fixture / 'execution.json'
     if output.exists(): raise SystemExit('Refusing to replace existing fixture evidence')
-    output.write_text(json.dumps(receipt(root, fixture, expected), indent=2) + '\n')
+    result = receipt(root, fixture, expected, profile, sys.argv[5].split(','))
+    with output.open('x') as stream:
+        stream.write(json.dumps(result, indent=2) + '\n')
     print(output)

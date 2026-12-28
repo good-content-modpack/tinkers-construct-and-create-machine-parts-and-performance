@@ -30,15 +30,19 @@ public abstract class CreateActorsSchematicMixin {
         ItemStack actor = new ItemStack(state.getBlock());
         actor.getOrCreateTag().put(SettingsNbt.KEY, tag.get(SettingsNbt.KEY).copy());
         // Keep all native additional requirements (e.g. roller filtering); replace only its actor item.
-        var nativeRequirements = new ArrayList<ItemRequirement.StackRequirement>();
-        for (var required : result.getReturnValue().getRequiredItems())
-            if (!required.stack.is(actor.getItem())) nativeRequirements.add(required);
-        nativeRequirements.add(new ItemRequirement.StackRequirement(actor, ItemRequirement.ItemUseType.CONSUME) {
-            @Override public boolean matches(ItemStack offered) {
-                return offered.is(stack.getItem()) && java.util.Objects.equals(settings,
-                    SettingsNbt.read(offered.getTag(), output));
-            }
-        });
-        result.setReturnValue(new ItemRequirement(nativeRequirements));
+        var nativeRequirements = new ArrayList<>(result.getReturnValue().getRequiredItems());
+        for (int i = 0; i < nativeRequirements.size(); i++) {
+            var required = nativeRequirements.get(i);
+            if (required.usage != ItemRequirement.ItemUseType.CONSUME || !required.stack.is(actor.getItem())) continue;
+            actor.setCount(required.stack.getCount());
+            nativeRequirements.set(i, new ItemRequirement.StackRequirement(actor, required.usage) {
+                @Override public boolean matches(ItemStack offered) {
+                    return offered.is(stack.getItem()) && java.util.Objects.equals(settings,
+                        SettingsNbt.read(offered.getTag(), output));
+                }
+            });
+            result.setReturnValue(new ItemRequirement(nativeRequirements));
+            return;
+        }
     }
 }

@@ -1,7 +1,7 @@
 package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.integration.prettypipes.PrettypipesPressurizerSettings;
-import com.goodcontent.machineparts.persistence.SettingsNbt;
+import com.goodcontent.machineparts.integration.prettypipes.PrettypipesRates;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -17,7 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PrettypipesPlacementMixin {
     @Inject(method = "updateCustomBlockEntityTag(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/item/ItemStack;)Z", at = @At("RETURN"))
     private static void betterManufacturing$install(Level level, Player player, BlockPos pos, ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof PrettypipesPressurizerSettings pressurizer)
-            pressurizer.betterManufacturing$setSettings(SettingsNbt.read(stack.getTag(), "prettypipes:pressurizer"));
+        if (level.isClientSide) return;
+        var entity = level.getBlockEntity(pos);
+        if (entity instanceof PrettypipesPressurizerSettings pressurizer && PrettypipesRates.installPressurizer(pressurizer, stack.getTag()))
+            entity.setChanged();
     }
 }

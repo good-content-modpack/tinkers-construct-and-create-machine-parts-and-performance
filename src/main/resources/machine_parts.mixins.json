@@ -7,11 +7,11 @@
   "refmap": "machine_parts.refmap.json",
   "mixins": [
     "BoatPlacementMixins$Hand", "BoatPlacementMixins$Dispenser",
-    "BlockItemBuildMixin", "DrillCuttingMixin", "DrillKineticsMixin", "DrillSchematicMixin", "DrillMovementMixin",
+    "BlockItemBuildMixin", "DrillCuttingMixin", "DrillKineticsMixin", "DrillSchematicMixin", "DrillMovementMixin", "DrillMovementContextMixin",
     "SifterFrameMixin", "SifterMeshInventoryMixin", "WorkshopRateMixins$Saw", "WorkshopRateMixins$Mill",
     "WorkshopRateMixins$Press", "WorkshopRateMixins$Mixer", "FanSourceMixin", "FanCurrentMixin", "PumpPressureMixin",
     "CreateActorsBlockEntityMixin", "CreateActorsMovementMixin$Plough", "CreateActorsMovementMixin$Roller",
-    "CreateActorsPlacementMixin", "CreateActorsPloughBlockMixin", "CreateActorsSchematicMixin",
+    "CreateActorsPlacementMixin", "CreateActorsPloughBlockMixin", "CreateActorsPistonMixin", "CreateActorsSchematicMixin",
     "CreatebulkCrushingControllerMixin", "CreatebulkEjectorMixin", "CreatebulkEjectorStressMixin", "CreatebulkSteamShaftMixin",
     "createfluids.FluidCapacityMixins$TankSegmentCapacity", "createfluids.FluidCapacityMixins$BasinCapacity",
     "createfluids.FluidCapacityMixins$TankCapacity", "createfluids.FluidTransferMixins$Spout",

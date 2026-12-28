@@ -1,6 +1,9 @@
 package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.integration.pneutransfer.PreparedThermoInput;
+import me.desht.pneumaticcraft.api.crafting.recipe.ThermoPlantRecipe;
+import me.desht.pneumaticcraft.common.core.ModRecipeTypes;
+import me.desht.pneumaticcraft.common.inventory.handler.BaseItemStackHandler;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.ItemStackHandler;
 import org.spongepowered.asm.mixin.Final;
@@ -35,14 +38,17 @@ public final class PneuUpgradeMatrixInputMixin {
     }
 
     @Mixin(targets = "me.desht.pneumaticcraft.common.block.entity.ThermopneumaticProcessingPlantBlockEntity$InputItemHandler", remap = false)
-    public static abstract class Input {
-        // PNCR's global AcceptabilityCache is keyed by Item, not NBT. Testing
-        // ordinary lapis first must not permanently reject a prepared stack.
-        // Only the exact prepared marker bypasses that stale cache; the native
-        // recipe still tests its actual Ingredient before running any work.
+    public static abstract class Input extends BaseItemStackHandler {
+        protected Input(int size) { super(size); }
+
+        // Bypass only PNCR's item-only cache. Ask the active thermo recipe set
+        // the same ingredient question as the native cache's supplier.
         @Inject(method = "isItemValid", at = @At("HEAD"), cancellable = true)
         private void manufacturing$acceptPreparedLapis(int slot, ItemStack stack, CallbackInfoReturnable<Boolean> result) {
-            if (slot == 0 && PreparedThermoInput.isUpgradeMatrixLapis(stack)) result.setReturnValue(true);
+            if (slot != 0 || !PreparedThermoInput.isUpgradeMatrixLapis(stack)) return;
+            var level = te == null ? null : te.getLevel();
+            result.setReturnValue(level != null && PreparedThermoInput.hasActiveRecipe(stack,
+                ModRecipeTypes.THERMO_PLANT.get().stream(level).map(ThermoPlantRecipe::getInputItem)));
         }
     }
 }

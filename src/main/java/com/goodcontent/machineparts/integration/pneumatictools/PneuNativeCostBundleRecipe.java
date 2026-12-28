@@ -1,6 +1,10 @@
 package com.goodcontent.machineparts.integration.pneumatictools;
 
+import com.goodcontent.machineparts.recipe.RecipeWireBounds;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
@@ -20,10 +24,12 @@ import java.util.List;
 
 /** Pays omitted native ingredients before the corresponding part-bearing PNCR craft. */
 public final class PneuNativeCostBundleRecipe extends CustomRecipe {
+    private static final int MAX_WIRE_JSON = 8192;
     private record Match(ItemStack anchor, int anchorSlot) {}
     private final Ingredient anchor;
     private final List<Ingredient> costs;
     private final String marker;
+    private final String wireJson;
 
     public PneuNativeCostBundleRecipe(ResourceLocation id, Ingredient anchor, List<Ingredient> costs, String marker) {
         super(id, CraftingBookCategory.MISC);
@@ -31,6 +37,17 @@ public final class PneuNativeCostBundleRecipe extends CustomRecipe {
         this.anchor = anchor;
         this.costs = List.copyOf(costs);
         this.marker = PneuNativeCostBundleIngredient.requireMarker(marker);
+        this.wireJson = wireJson(id, anchor.toJson(), this.costs.stream().map(Ingredient::toJson).toList(), this.marker);
+    }
+
+    static String wireJson(ResourceLocation id, JsonElement anchor, List<JsonElement> costs, String marker) {
+        var json = new JsonObject();
+        json.add("anchor", anchor);
+        var costJson = new JsonArray();
+        costs.forEach(costJson::add);
+        json.add("costs", costJson);
+        json.addProperty("marker", marker);
+        return RecipeWireBounds.utf(json.toString(), MAX_WIRE_JSON, "native cost bundle " + id);
     }
 
     public Ingredient anchor() { return anchor; }
@@ -45,10 +62,13 @@ public final class PneuNativeCostBundleRecipe extends CustomRecipe {
     @Override public ItemStack assemble(CraftingContainer grid, RegistryAccess access) {
         Match match = findMatch(grid);
         if (match == null) return ItemStack.EMPTY;
-        ItemStack result = match.anchor().copy();
-        result.setCount(1);
-        result.getOrCreateTag().putString(PneuNativeCostBundleIngredient.KEY, marker);
-        return result;
+        return PneuNativeCostBundleIngredient.mark(match.anchor(), marker);
+    }
+    @Override public NonNullList<ItemStack> getRemainingItems(CraftingContainer grid) {
+        var remaining = super.getRemainingItems(grid);
+        var match = findMatch(grid);
+        if (match != null) remaining.set(match.anchorSlot(), ItemStack.EMPTY);
+        return remaining;
     }
 
     private Match findMatch(CraftingContainer grid) {
@@ -56,9 +76,7 @@ public final class PneuNativeCostBundleRecipe extends CustomRecipe {
         for (int slot = 0; slot < grid.getContainerSize(); slot++) {
             ItemStack stack = grid.getItem(slot);
             if (stack.isEmpty()) continue;
-            if (stack.hasTag() && (stack.getTag().contains(PneuNativeCostBundleIngredient.KEY)
-                || stack.getTag().contains(com.goodcontent.machineparts.persistence.SettingsNbt.KEY))) return null;
-            if (isTank(stack)) return null;
+            if (!PneuNativeCostBundleIngredient.unmarked(stack)) return null;
             occupied.add(slot);
         }
         if (occupied.size() != costs.size() + 1) return null;
@@ -85,31 +103,24 @@ public final class PneuNativeCostBundleRecipe extends CustomRecipe {
         return false;
     }
 
-    private static boolean isTank(ItemStack stack) {
-        String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()));
-        return id.equals("pneumaticcraft:small_tank") || id.equals("pneumaticcraft:medium_tank")
-            || id.equals("pneumaticcraft:large_tank") || id.equals("pneumaticcraft:huge_tank");
-    }
-
     public static final class Serializer implements RecipeSerializer<PneuNativeCostBundleRecipe> {
         @Override public PneuNativeCostBundleRecipe fromJson(ResourceLocation id, JsonObject json) {
-            Ingredient anchor = Ingredient.fromJson(GsonHelper.getAsJsonObject(json, "anchor"));
+            Ingredient anchor = Ingredient.fromJson(json.get("anchor"));
             var array = GsonHelper.getAsJsonArray(json, "costs");
+            if (array.isEmpty() || array.size() > 3) throw new JsonParseException("Invalid cost count for " + id);
             List<Ingredient> costs = new ArrayList<>();
             for (var entry : array) costs.add(Ingredient.fromJson(entry));
-            return new PneuNativeCostBundleRecipe(id, anchor, costs, GsonHelper.getAsString(json, "marker"));
+            try {
+                return new PneuNativeCostBundleRecipe(id, anchor, costs, GsonHelper.getAsString(json, "marker"));
+            } catch (IllegalArgumentException invalid) {
+                throw new JsonParseException("Invalid native cost bundle recipe " + id, invalid);
+            }
         }
         @Override public PneuNativeCostBundleRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buffer) {
-            return fromJson(id, JsonParser.parseString(buffer.readUtf(8192)).getAsJsonObject());
+            return fromJson(id, JsonParser.parseString(buffer.readUtf(MAX_WIRE_JSON)).getAsJsonObject());
         }
         @Override public void toNetwork(FriendlyByteBuf buffer, PneuNativeCostBundleRecipe recipe) {
-            var json = new JsonObject();
-            json.add("anchor", recipe.anchor.toJson());
-            var costs = new com.google.gson.JsonArray();
-            recipe.costs.forEach(cost -> costs.add(cost.toJson()));
-            json.add("costs", costs);
-            json.addProperty("marker", recipe.marker);
-            buffer.writeUtf(json.toString(), 8192);
+            buffer.writeUtf(recipe.wireJson, MAX_WIRE_JSON);
         }
     }
 }

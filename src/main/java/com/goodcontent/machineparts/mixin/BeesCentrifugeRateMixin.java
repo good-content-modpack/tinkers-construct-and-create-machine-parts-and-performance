@@ -4,13 +4,17 @@ import com.accbdd.complicated_bees.block.entity.CentrifugeBlockEntity;
 import com.goodcontent.machineparts.integration.bees.BeesSettings;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Preserve installed bee upgrades and output rolls; compensate RF/tick for the faster native cycle. */
 @Mixin(value = CentrifugeBlockEntity.class, remap = false)
-public abstract class BeesCentrifugeRateMixin {
+public abstract class BeesCentrifugeRateMixin implements BeesSettings.CachedSettings {
+    @Unique private final BeesSettings.SettingsCache manufacturing$cache = new BeesSettings.SettingsCache();
+    @Override public BeesSettings.SettingsCache manufacturing$beesSettingsCache() { return manufacturing$cache; }
+
     @Inject(method = "getMaxProgress", at = @At("RETURN"), cancellable = true)
     private void bees$progress(CallbackInfoReturnable<Integer> cir) {
         double rate = BeesSettings.rate((BlockEntity)(Object)this);

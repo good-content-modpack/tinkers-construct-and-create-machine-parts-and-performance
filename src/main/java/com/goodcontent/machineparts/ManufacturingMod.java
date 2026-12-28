@@ -29,6 +29,9 @@ public final class ManufacturingMod {
         var loaded = net.minecraftforge.fml.ModList.get();
         if (loaded.isLoaded("create")) com.goodcontent.machineparts.integration.createactors.CreateActorsBlocks.register(bus);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(ManufacturingTooltips::append);
+        if (System.getProperty(com.goodcontent.machineparts.gametest.NativeGameTestRoster.PROPERTY) != null)
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                com.goodcontent.machineparts.gametest.NativeGameTestRoster::verifyBeforeStart);
         if (loaded.isLoaded("create")) {
             com.goodcontent.machineparts.integration.create.KineticVariantBehaviour.register();
             com.goodcontent.machineparts.integration.createbulk.SteamVariantBehaviour.register();

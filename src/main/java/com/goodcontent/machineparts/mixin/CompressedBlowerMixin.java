@@ -6,6 +6,7 @@ import com.lgmrszd.compressedcreativity.blocks.air_blower.AirBlowerBlockEntity;
 import com.lgmrszd.compressedcreativity.blocks.advanced_air_blower.AdvancedAirBlowerBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -35,6 +36,9 @@ public final class CompressedBlowerMixin {
     }
     @Mixin(value = AdvancedAirBlowerBlockEntity.class, remap = false)
     public abstract static class Industrial implements MeshAccess {
+        @Unique private final CompressedBlowerRates.MeshCache manufacturing$cache = new CompressedBlowerRates.MeshCache();
+        @Override public CompressedBlowerRates.MeshCache manufacturing$meshCache() { return manufacturing$cache; }
+
         @Invoker("getMesh") public abstract ItemStack manufacturing$getInstalledMesh();
         @Invoker("setMesh") public abstract void manufacturing$setInstalledMesh(ItemStack stack);
         @Redirect(method = "lazyTick", at = @At(value = "INVOKE", target = "Lcom/lgmrszd/compressedcreativity/blocks/advanced_air_blower/AdvancedAirBlowerBlockEntity;setMesh(Lnet/minecraft/world/item/ItemStack;)V"))

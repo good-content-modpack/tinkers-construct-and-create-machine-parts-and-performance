@@ -15,7 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = BlockBreakingMovementBehaviour.class, remap = false)
 public abstract class DrillMovementMixin {
     @Unique private static DrillEngineering.State manufacturing$settings(BlockBreakingMovementBehaviour self, MovementContext context) {
-        return DrillEngineering.evaluate(context.blockEntityData, self instanceof DrillMovementBehaviour ? DrillEngineering.CHASSIS : "create:mechanical_saw");
+        String output = self instanceof DrillMovementBehaviour ? DrillEngineering.CHASSIS : DrillEngineering.SAW;
+        return ((DrillEngineering.MovementSettings) (Object) context).manufacturing$resolveCutter(context.blockEntityData, output);
     }
     @Unique private static boolean manufacturing$cutter(Object self) { return self instanceof DrillMovementBehaviour || self instanceof SawMovementBehaviour; }
     @Inject(method = "getBlockBreakingSpeed", at = @At("RETURN"), cancellable = true)

@@ -57,6 +57,8 @@ public record MachineProfile(String id, String chassis, String function, Map<Str
         roles = Map.copyOf(roles); axes = List.copyOf(axes); stockValues = Map.copyOf(stockValues);
         requiredQualifications = Set.copyOf(requiredQualifications); accessLimits = List.copyOf(accessLimits);
         requiredQualifications.forEach(Identifiers::id);
+        if (roles.isEmpty() && !requiredQualifications.isEmpty())
+            throw new IllegalArgumentException("Required qualifications need a provenance-bearing profile");
         var qualificationIds = new java.util.HashSet<>(requiredQualifications);
         accessLimits.forEach(limit -> qualificationIds.add(limit.qualification()));
         if (qualificationIds.size() > MachineBuild.MAX_QUALIFICATIONS || accessLimits.size() > 64)

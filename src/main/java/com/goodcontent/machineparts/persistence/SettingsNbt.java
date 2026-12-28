@@ -50,6 +50,15 @@ public final class SettingsNbt {
             Map.of("source", Map.of(property, source.properties().get(property))));
         return new MachineSettings(output, NumericEvaluator.evaluate(output, numeric, null), source.materials(), null, numeric);
     }
+    /** Construct the complete replacement first; a longer inherited ID may exceed the save bounds. */
+    public static CompoundTag tryInheritedRecord(String output, String property, MachineSettings source) {
+        var encoded = new CompoundTag();
+        try {
+            write(encoded, inherit(output, property, source));
+            return encoded.getCompound(KEY);
+        } catch (IllegalArgumentException invalid) { return null; }
+    }
+
     /** Keep both independent native compressor limits during a real consumed upgrade. */
     public static MachineSettings inheritCompressor(String output, MachineSettings source) {
         if (source == null || !source.properties().keySet().equals(Set.of("compression_rate", "pressure_envelope")))
@@ -71,6 +80,9 @@ public final class SettingsNbt {
             return required.equals(actual);
         } catch (IllegalArgumentException invalid) { return false; }
     }
+
+    /** Distinguishes an explicit (even invalid) override from a nested-only placement snapshot. */
+    public static boolean hasRecord(CompoundTag holder) { return holder != null && holder.contains(KEY); }
 
     public static MachineSettings read(CompoundTag holder, String output) {
         if (holder == null || !holder.contains(KEY, Tag.TAG_COMPOUND)) return null;

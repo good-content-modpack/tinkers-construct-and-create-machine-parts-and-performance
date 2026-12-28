@@ -1,6 +1,7 @@
 package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.recipe.PartVariantRecipe;
+import com.goodcontent.machineparts.integration.emi.MeshFillPlan;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.handler.StandardRecipeHandler;
 import dev.emi.emi.registry.EmiRecipeFiller;
@@ -13,7 +14,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** EMI can count four handles but select the same two-handle material stack four times. */
@@ -32,18 +32,14 @@ abstract class EmiMeshFillMixin {
         var player = Minecraft.getInstance().player;
         if (player == null || targets.size() < 9) return;
 
-        // Plan one complete craft on copies. EMI still performs the actual transfer.
         var stock = handler.getInputSources(menu).stream().distinct().filter(slot -> slot.hasItem()
-                && slot.mayPickup(player)).map(slot -> slot.getItem().copy()).toList();
-        var desired = new ArrayList<ItemStack>(9);
-        for (var ingredient : mesh.getIngredients()) {
-            var target = targets.get(desired.size());
-            if (target == null || ingredient.isEmpty()) return;
-            var source = stock.stream().filter(stack -> !stack.isEmpty() && ingredient.test(stack)
-                    && target.mayPlace(stack)).findFirst().orElse(null);
-            if (source == null) return;
-            desired.add(source.split(1));
-        }
-        result.setReturnValue(desired);
+                && slot.mayPickup(player)).map(slot -> slot.getItem()).toList();
+        var desired = MeshFillPlan.plan(stock, amount, mesh.getIngredients().size(), (index, source) -> {
+            var target = targets.get(index);
+            var ingredient = mesh.getIngredients().get(index);
+            return target != null && !ingredient.isEmpty() && ingredient.test(source) && target.mayPlace(source)
+                ? Math.min(source.getMaxStackSize(), target.getMaxStackSize(source)) : 0;
+        });
+        if (desired != null) result.setReturnValue(desired);
     }
 }

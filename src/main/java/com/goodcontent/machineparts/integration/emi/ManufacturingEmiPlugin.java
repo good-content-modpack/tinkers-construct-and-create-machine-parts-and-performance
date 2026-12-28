@@ -16,6 +16,14 @@ import java.util.List;
 /** Keep one native recipe page per machine; crafted settings distinguish actual instances. */
 @EmiEntrypoint
 public final class ManufacturingEmiPlugin implements EmiPlugin {
+    private enum UnreadableBlank { INSTANCE }
+
+    static Object comparisonData(net.minecraft.nbt.CompoundTag tag, String output, boolean finishingBlank) {
+        var settings = SettingsNbt.read(tag, output);
+        // Match native finishing admission: unreadable saved data does not become a clean blank.
+        return settings == null && finishingBlank && tag != null && tag.contains(SettingsNbt.KEY)
+            ? UnreadableBlank.INSTANCE : settings;
+    }
     @Override public void register(EmiRegistry registry) {
         // A generic TCon part ingredient matches every physical material in the
         // native crafting grid. EMI's material/NBT-aware inventory comparison
@@ -29,7 +37,14 @@ public final class ManufacturingEmiPlugin implements EmiPlugin {
         var components = new HashSet<Item>();
         var outputs = new HashSet<Item>();
         var blanks = new HashSet<Item>();
+        var genericParts = new HashSet<Item>();
         for (var raw : registry.getRecipeManager().getRecipes()) {
+            if (!(raw instanceof PartVariantRecipe || raw instanceof ChestBoatRecipe)) continue;
+            for (var input : raw.getIngredients()) {
+                if (input.getClass() != Ingredient.class) continue;
+                for (var stack : input.getItems()) if (stack.getItem() instanceof ToolPartItem && !stack.hasTag())
+                    genericParts.add(stack.getItem());
+            }
             if (!(raw instanceof PartVariantRecipe recipe)) continue;
             var output = recipe.getResultItem(RegistryAccess.EMPTY).getItem();
             // Chest upgrades accept any rating of the matching hull.
@@ -49,9 +64,8 @@ public final class ManufacturingEmiPlugin implements EmiPlugin {
         // the ordinary native ingredient's item-only matching after all plugins
         // have registered, not during this plugin's early register() callback.
         registry.addDeferredRecipes(consumer -> {
-            for (var item : net.minecraftforge.registries.ForgeRegistries.ITEMS.getValues()) {
-                if (item instanceof ToolPartItem || components.contains(item)) registry.setDefaultComparison(item, partItemOnly);
-            }
+            for (var item : genericParts) registry.setDefaultComparison(item, partItemOnly);
+            for (var item : components) registry.setDefaultComparison(item, partItemOnly);
         });
         registry.addRecipeDecorator((recipe, widgets) -> {
             var backing = recipe.getBackingRecipe();
@@ -67,7 +81,8 @@ public final class ManufacturingEmiPlugin implements EmiPlugin {
             var output = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item);
             if (output == null) continue;
             String outputId = output.toString();
-            registry.setDefaultComparison(item, Comparison.compareData(stack -> SettingsNbt.read(stack.getNbt(), outputId)));
+            boolean finishingBlank = blanks.contains(item);
+            registry.setDefaultComparison(item, Comparison.compareData(stack -> comparisonData(stack.getNbt(), outputId, finishingBlank)));
             // The result stays generic; the actual transferred parts determine its rating.
         }
     }

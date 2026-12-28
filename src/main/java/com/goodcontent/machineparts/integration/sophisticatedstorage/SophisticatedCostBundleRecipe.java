@@ -24,6 +24,7 @@ public final class SophisticatedCostBundleRecipe extends CustomRecipe {
     private final Ingredient anchor;
     private final List<Ingredient> costs;
     private final String marker;
+    private final String wireJson;
 
     public SophisticatedCostBundleRecipe(ResourceLocation id, Ingredient anchor, List<Ingredient> costs, String marker) {
         super(id, CraftingBookCategory.MISC);
@@ -32,6 +33,13 @@ public final class SophisticatedCostBundleRecipe extends CustomRecipe {
         this.anchor = anchor;
         this.costs = List.copyOf(costs);
         this.marker = SophisticatedCostBundleIngredient.requireMarker(marker);
+        var json = new JsonObject();
+        json.add("anchor", this.anchor.toJson());
+        var wireCosts = new com.google.gson.JsonArray();
+        this.costs.forEach(cost -> wireCosts.add(cost.toJson()));
+        json.add("costs", wireCosts);
+        json.addProperty("marker", this.marker);
+        wireJson = SophisticatedCostBundleIngredient.boundedJson(json, 8192, "cost bundle");
     }
 
     @Override public RecipeSerializer<?> getSerializer() {
@@ -83,8 +91,9 @@ public final class SophisticatedCostBundleRecipe extends CustomRecipe {
 
     public static final class Serializer implements RecipeSerializer<SophisticatedCostBundleRecipe> {
         @Override public SophisticatedCostBundleRecipe fromJson(ResourceLocation id, JsonObject json) {
-            Ingredient anchor = Ingredient.fromJson(GsonHelper.getAsJsonObject(json, "anchor"));
+            Ingredient anchor = Ingredient.fromJson(json.get("anchor"));
             var array = GsonHelper.getAsJsonArray(json, "costs");
+            if (array.size() < 1 || array.size() > 3) throw new com.google.gson.JsonParseException("Expected one to three Sophisticated costs");
             List<Ingredient> costs = new ArrayList<>();
             for (var entry : array) costs.add(Ingredient.fromJson(entry));
             return new SophisticatedCostBundleRecipe(id, anchor, costs, GsonHelper.getAsString(json, "marker"));
@@ -93,13 +102,7 @@ public final class SophisticatedCostBundleRecipe extends CustomRecipe {
             return fromJson(id, JsonParser.parseString(buffer.readUtf(8192)).getAsJsonObject());
         }
         @Override public void toNetwork(FriendlyByteBuf buffer, SophisticatedCostBundleRecipe recipe) {
-            var json = new JsonObject();
-            json.add("anchor", recipe.anchor.toJson());
-            var costs = new com.google.gson.JsonArray();
-            recipe.costs.forEach(cost -> costs.add(cost.toJson()));
-            json.add("costs", costs);
-            json.addProperty("marker", recipe.marker);
-            buffer.writeUtf(json.toString(), 8192);
+            buffer.writeUtf(recipe.wireJson, 8192);
         }
     }
 }

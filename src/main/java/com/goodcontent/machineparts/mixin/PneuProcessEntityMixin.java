@@ -22,6 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class PneuProcessEntityMixin implements PneuProcessNative.Holder {
     @Unique private MachineSettings betterManufacturing$processSettings;
     @Unique private boolean betterManufacturing$heatApplied;
+    @Unique private boolean betterManufacturing$heatInitialized;
     @Unique private java.util.Map<me.desht.pneumaticcraft.api.heat.IHeatExchangerLogic, Double> betterManufacturing$heatBaselines;
     @Override public MachineSettings betterManufacturing$processSettings() { return betterManufacturing$processSettings; }
     @Override public void betterManufacturing$setProcessSettings(MachineSettings settings) {
@@ -50,9 +51,12 @@ public abstract class PneuProcessEntityMixin implements PneuProcessNative.Holder
         String id = PneuProcessNative.output(entity);
         betterManufacturing$processSettings = PneuProcessSettings.supports(id) ? SettingsNbt.read(tag, id) : null;
         betterManufacturing$heatApplied = false;
+        // A same-instance /data or block packet load has no subsequent native onLoad.
+        if (betterManufacturing$heatInitialized) betterManufacturing$applyHeat(entity);
     }
     @Inject(method = "onLoad", at = @At("TAIL"), remap = false)
     private void betterManufacturing$initHeat(CallbackInfo ci) {
+        betterManufacturing$heatInitialized = true;
         betterManufacturing$applyHeat((BlockEntity) (Object) this);
     }
     @Unique private void betterManufacturing$applyHeat(BlockEntity entity) {

@@ -2,6 +2,7 @@ package com.goodcontent.machineparts.integration.littlelogistics;
 
 import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
+import com.goodcontent.machineparts.persistence.SettingsViewCache;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -9,6 +10,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 /** Entity ForgeData survives native save/load; native cargo, routes, fuel and ownership are untouched. */
 public final class LittleLogisticsRuntime {
+    public interface RatedOwner { SettingsViewCache<Double> manufacturing$rateCache(); }
     private LittleLogisticsRuntime() {}
     public static void apply(Entity entity, ItemStack source) {
         if (entity == null || source.isEmpty()) return;
@@ -34,11 +36,22 @@ public final class LittleLogisticsRuntime {
         // Avoid allocating/dressing a pick stack every tick just to identify the vehicle.
         var id = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
         if (id == null) return 1;
-        MachineSettings settings = SettingsNbt.read(entity.getPersistentData(), id.toString());
-        return validDrive(settings) ? settings.properties().get("drive_rate") : 1;
+        var tag = entity.getPersistentData();
+        return entity instanceof RatedOwner owner ? owner.manufacturing$rateCache().resolve(tag, id.toString(), LittleLogisticsRuntime::driveRate)
+            : driveRate(tag, id.toString());
     }
     public static double rate(BlockEntity tile) {
-        MachineSettings settings = SettingsNbt.read(tile.getPersistentData(), "littlelogistics:rapid_hopper");
+        var tag = tile.getPersistentData();
+        String output = "littlelogistics:rapid_hopper";
+        return tile instanceof RatedOwner owner ? owner.manufacturing$rateCache().resolve(tag, output, LittleLogisticsRuntime::transferRate)
+            : transferRate(tag, output);
+    }
+    private static double driveRate(net.minecraft.nbt.CompoundTag holder, String output) {
+        MachineSettings settings = SettingsNbt.read(holder, output);
+        return validDrive(settings) ? settings.properties().get("drive_rate") : 1;
+    }
+    private static double transferRate(net.minecraft.nbt.CompoundTag holder, String output) {
+        MachineSettings settings = SettingsNbt.read(holder, output);
         return validTransfer(settings) ? settings.properties().get("transfer_rate") : 1;
     }
     public static ItemStack keep(Entity entity, ItemStack stack) {

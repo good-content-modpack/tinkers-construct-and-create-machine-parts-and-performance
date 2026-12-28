@@ -19,6 +19,7 @@ public final class DrillEngineering {
         /** Retained-part recipes are inactive; no original components exist in a configured variant. */
         public MachineBuild build() { return null; }
     }
+    public interface MovementSettings { State manufacturing$resolveCutter(CompoundTag holder, String output); }
     private DrillEngineering() {}
     public static State evaluate(CompoundTag holder) { return evaluate(holder, CHASSIS); }
     public static State evaluate(CompoundTag holder, String output) {

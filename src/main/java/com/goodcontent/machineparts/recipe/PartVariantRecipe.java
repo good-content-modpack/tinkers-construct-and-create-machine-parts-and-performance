@@ -82,47 +82,12 @@ public final class PartVariantRecipe extends ShapedRecipe {
                 if (function.equals("machine_parts:pneumaticcraft/drilling") && Set.of(
                         "pneumaticcraft:drill_bit_iron", "pneumaticcraft:drill_bit_compressed_iron",
                         "pneumaticcraft:drill_bit_diamond", "pneumaticcraft:drill_bit_netherite").contains(id.toString())) {
-                    for (int slot = 0; slot < grid.getContainerSize(); slot++) {
-                        var blank = grid.getItem(slot);
-                        if (blank.is(output.getItem()) && blank.hasTag() && blank.getTag().contains(SettingsNbt.KEY))
-                            return ItemStack.EMPTY;
-                    }
+                    if (!copyUniquePredecessor(grid, output, id.toString(), true)) return ItemStack.EMPTY;
                 }
-                // Sophisticated Core's next-tier recipe preserves the installed upgrade's filters,
-                // directions and other configuration. Copy those native fields before replacing
-                // only the freshly baked actuator setting of the advanced hopper upgrade.
-                if (id.toString().equals("sophisticatedstorage:advanced_hopper_upgrade")) {
-                    for (int slot = 0; slot < grid.getContainerSize(); slot++) {
-                        var predecessor = grid.getItem(slot);
-                        var predecessorId = ForgeRegistries.ITEMS.getKey(predecessor.getItem());
-                        if (predecessorId != null && predecessorId.toString().equals("sophisticatedstorage:hopper_upgrade") && predecessor.hasTag()) {
-                            output.setTag(predecessor.getTag().copy());
-                            break;
-                        }
-                    }
-                }
-                // Upgrading a PrettyPipes module must not erase its native
-                // filters, routing, inventory or other configuration. The single
-                // predecessor is physical input; the new handle supplies the rating.
-                String mediumModule = switch (id.toString()) {
-                    case "prettypipes:medium_extraction_module" -> "prettypipes:low_extraction_module";
-                    case "prettypipes:high_extraction_module" -> "prettypipes:medium_extraction_module";
-                    case "prettypipes:high_speed_module" -> "prettypipes:medium_speed_module";
-                    default -> null;
-                };
-                if (mediumModule != null) {
-                    ItemStack predecessor = ItemStack.EMPTY;
-                    for (int slot = 0; slot < grid.getContainerSize(); slot++) {
-                        ItemStack candidate = grid.getItem(slot);
-                        var candidateId = ForgeRegistries.ITEMS.getKey(candidate.getItem());
-                        if (candidateId != null && mediumModule.equals(candidateId.toString())) {
-                            if (!predecessor.isEmpty()) return ItemStack.EMPTY;
-                            predecessor = candidate;
-                        }
-                    }
-                    if (predecessor.isEmpty()) return ItemStack.EMPTY;
-                    if (predecessor.hasTag()) output.setTag(predecessor.getTag().copy());
-                }
+                // Advanced hoppers and PrettyPipes modules inherit one consumed native holder.
+                String predecessor = id.toString().equals("sophisticatedstorage:advanced_hopper_upgrade")
+                    ? "sophisticatedstorage:hopper_upgrade" : PrettyPipesSettings.predecessor(id.toString());
+                if (predecessor != null && !copyUniquePredecessor(grid, output, predecessor, false)) return ItemStack.EMPTY;
                 // Tiered gyrofuge units keep the consumed unit's native configuration.
                 // Fresh working parts replace only its Manufacturing rating below.
                 if (id.getNamespace().equals("complicated_bees")
@@ -139,6 +104,19 @@ public final class PartVariantRecipe extends ShapedRecipe {
                 }
             }
         return ItemStack.EMPTY;
+    }
+    static boolean copyUniquePredecessor(CraftingContainer grid, ItemStack output, String predecessorId, boolean requireUnrated) {
+        ItemStack predecessor = ItemStack.EMPTY;
+        var expected = ResourceLocation.parse(predecessorId);
+        for (int slot = 0; slot < grid.getContainerSize(); slot++) {
+            var stack = grid.getItem(slot);
+            if (stack.isEmpty() || !expected.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()))) continue;
+            if (!predecessor.isEmpty()) return false;
+            predecessor = stack;
+        }
+        if (predecessor.isEmpty() || (requireUnrated && predecessor.hasTag() && predecessor.getTag().contains(SettingsNbt.KEY))) return false;
+        if (predecessor.hasTag()) output.setTag(predecessor.getTag().copy());
+        return true;
     }
     private boolean matchesAt(CraftingContainer grid, int sx, int sy, boolean mirror) {
         for (int y = 0; y < grid.getHeight(); y++) for (int x = 0; x < grid.getWidth(); x++) {

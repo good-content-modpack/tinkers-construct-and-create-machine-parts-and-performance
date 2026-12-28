@@ -28,6 +28,22 @@ class TransferAndAccessTest {
         assertEquals("missing_qualification", EngineeringEvaluator.evaluate(build(Set.of()), gated, materials).blockedReason());
         assertTrue(EngineeringEvaluator.evaluate(MachineBuild.stock(CHASSIS, FUNCTION), gated, Map.of()).allowed());
     }
+    @Test void anEmptyProfileCannotRequireProvenanceQualifications() {
+        assertThrows(IllegalArgumentException.class, () -> new MachineProfile("test:p", CHASSIS, FUNCTION,
+            Map.of(), List.of(), Map.of(), Set.of(ACCESS), List.of()));
+        var stock = new MachineProfile("test:p", CHASSIS, FUNCTION, Map.of(), List.of(), Map.of());
+        assertTrue(EngineeringEvaluator.evaluate(MachineBuild.stock(CHASSIS, FUNCTION), stock, Map.of()).allowed());
+    }
+    @Test void qualificationUnionIsBoundedBeforeCrafting() {
+        var issued = new HashSet<String>();
+        for (int i = 0; i < MachineBuild.MAX_QUALIFICATIONS; i++) issued.add("test:q" + i);
+        var moves = List.of(new TransferPlan.Move(0, "head", "head"));
+        assertThrows(IllegalArgumentException.class, () -> new TransferPlan(moves,
+            List.of(new TransferPlan.QualificationMove(0, "test:outside")), issued));
+        var overlap = new TransferPlan(moves, List.of(new TransferPlan.QualificationMove(0, "test:q0")), issued);
+        assertEquals(issued, overlap.apply(CHASSIS, FUNCTION,
+            Map.of(0, TransferPlan.Source.build(build(Set.of("test:q0")))), 1).qualifications());
+    }
     @Test void accessLimitsCannotInventAxesOrExceedBounds() {
         var roles = Map.of("head", new MachineProfile.Role(Set.of(HEAD.item()), HEAD.statRole()));
         var axes = List.of(new MachineProfile.Axis("rate", "head", null, "working_rate", 1, 1, .75, 1.5));

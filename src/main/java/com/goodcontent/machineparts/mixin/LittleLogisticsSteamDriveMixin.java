@@ -1,6 +1,7 @@
 package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.integration.littlelogistics.LittleLogisticsRuntime;
+import com.goodcontent.machineparts.integration.littlelogistics.SteamBurnLedger;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
@@ -33,23 +34,12 @@ public abstract class LittleLogisticsSteamDriveMixin {
         if (!cir.getReturnValueZ()) return;
         double rate = LittleLogisticsRuntime.rate((Entity) (Object) this);
         if (rate == 1) return; // Keep native unconfigured fuel and first-refill semantics.
-        // Native refilling returns success without debiting a tick; account for that
-        // first successful movement as well as every subsequently charged tick.
-        double owed = manufacturing$burnAdjustment + rate - (manufacturing$wasBurning ? 1 : 0);
-        if (owed >= 1) {
-            int extra = (int) Math.floor(owed);
-            if (burnTime < extra) {
-                // Do not allow rated movement when the extra paid burn is unavailable.
-                cir.setReturnValue(false);
-                return;
-            }
-            burnTime -= extra;
-            owed -= extra;
-        } else if (owed <= -1) {
-            burnTime++;
-            owed += 1;
-        }
-        manufacturing$burnAdjustment = owed;
+        // Native refill does not debit a tick. If native debit did occur but extra burn
+        // cannot be paid, carry the paid tick into the next successful movement.
+        var settled = SteamBurnLedger.settle(burnTime, manufacturing$burnAdjustment, rate, manufacturing$wasBurning);
+        manufacturing$burnAdjustment = settled.carry();
+        burnTime = settled.remaining();
+        if (!settled.movement()) cir.setReturnValue(false);
     }
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"), remap = true)
@@ -61,6 +51,6 @@ public abstract class LittleLogisticsSteamDriveMixin {
     private void manufacturing$loadAdjustment(CompoundTag tag, CallbackInfo ci) {
         double saved = tag.contains(MANUFACTURING_BURN_ADJUSTMENT, Tag.TAG_DOUBLE)
                 ? tag.getDouble(MANUFACTURING_BURN_ADJUSTMENT) : 0;
-        manufacturing$burnAdjustment = Double.isFinite(saved) && saved > -1 && saved < 1 ? saved : 0;
+        manufacturing$burnAdjustment = SteamBurnLedger.restore(saved);
     }
 }

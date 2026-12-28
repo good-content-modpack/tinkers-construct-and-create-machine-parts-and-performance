@@ -68,9 +68,9 @@ public final class CreateManufacturing {
     public static boolean goggles(KineticBlockEntity blockEntity, List<Component> lines) {
         var behaviour = behaviour(blockEntity);
         if (behaviour == null) return false;
-        var settings = SettingsNbt.read(behaviour.record(), DrillEngineering.CHASSIS);
-        if (settings == null) return false;
-        lines.add(Component.translatable("machine_parts.variant.rate", String.format(java.util.Locale.ROOT, "%.2f", settings.rate())));
+        var state = behaviour.state();
+        if (state.tier() == null) return false;
+        lines.add(Component.translatable("machine_parts.variant.rate", String.format(java.util.Locale.ROOT, "%.2f", state.rate())));
         return true;
     }
 }

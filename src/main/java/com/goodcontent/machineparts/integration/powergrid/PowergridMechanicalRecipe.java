@@ -1,8 +1,10 @@
 package com.goodcontent.machineparts.integration.powergrid;
 
 import com.goodcontent.machineparts.persistence.SettingsNbt;
+import com.goodcontent.machineparts.recipe.RecipeWireBounds;
 import com.goodcontent.machineparts.tconstruct.NativePartCapture;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.simibubi.create.content.kinetics.crafter.MechanicalCraftingRecipe;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
@@ -28,9 +30,13 @@ public final class PowergridMechanicalRecipe extends MechanicalCraftingRecipe {
             throw new IllegalArgumentException("Invalid mechanical parts");
         var slots = new HashSet<Integer>(); var roles = new HashSet<String>();
         for (Part part : parts) if (part.slot < 0 || part.slot >= getWidth() * getHeight()
-            || getIngredients().get(part.slot).isEmpty() || !slots.add(part.slot) || !roles.add(part.role))
-            throw new IllegalArgumentException("Invalid mechanical part slot");
-        this.function = function; this.parts = List.copyOf(parts);
+            || getIngredients().get(part.slot).isEmpty() || !slots.add(part.slot)
+            || !RecipeWireBounds.role(part.role) || !roles.add(part.role))
+            throw new IllegalArgumentException("Invalid mechanical part slot or role");
+        this.function = RecipeWireBounds.function(function);
+        var output = ForgeRegistries.ITEMS.getKey(getResultItem(RegistryAccess.EMPTY).getItem());
+        PowergridPartSettings.validateShape(String.valueOf(output), this.function, roles);
+        this.parts = List.copyOf(parts);
     }
     @Override public RecipeSerializer<?> getSerializer() { return com.goodcontent.machineparts.recipe.ManufacturingRecipes.POWERGRID_MECHANICAL_VARIANT.get(); }
     @Override public boolean matches(CraftingContainer grid, Level level) {
@@ -74,20 +80,24 @@ public final class PowergridMechanicalRecipe extends MechanicalCraftingRecipe {
             for (var e : GsonHelper.getAsJsonArray(json, "parts")) {
                 var p = e.getAsJsonObject(); parts.add(new Part(GsonHelper.getAsString(p, "role"), GsonHelper.getAsInt(p, "slot")));
             }
-            return new PowergridMechanicalRecipe(base, GsonHelper.getAsString(json, "function"), parts);
+            try {
+                return new PowergridMechanicalRecipe(base, GsonHelper.getAsString(json, "function"), parts);
+            } catch (IllegalArgumentException invalid) {
+                throw new JsonParseException("Invalid Power Grid mechanical recipe " + id, invalid);
+            }
         }
         @Override public PowergridMechanicalRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
             var base = (MechanicalCraftingRecipe) nativeSerializer.fromNetwork(id, buf);
-            String function = buf.readUtf(192); int count = buf.readVarInt();
+            String function = buf.readUtf(RecipeWireBounds.FUNCTION); int count = buf.readVarInt();
             if (count < 1 || count > 9) throw new IllegalArgumentException("Invalid part count");
             var parts = new ArrayList<Part>();
-            for (int i = 0; i < count; i++) parts.add(new Part(buf.readUtf(48), buf.readVarInt()));
+            for (int i = 0; i < count; i++) parts.add(new Part(buf.readUtf(RecipeWireBounds.ROLE), buf.readVarInt()));
             return new PowergridMechanicalRecipe(base, function, parts);
         }
         @Override public void toNetwork(FriendlyByteBuf buf, PowergridMechanicalRecipe recipe) {
             nativeSerializer.toNetwork(buf, recipe);
-            buf.writeUtf(recipe.function, 192); buf.writeVarInt(recipe.parts.size());
-            for (Part part : recipe.parts) { buf.writeUtf(part.role, 48); buf.writeVarInt(part.slot); }
+            buf.writeUtf(recipe.function, RecipeWireBounds.FUNCTION); buf.writeVarInt(recipe.parts.size());
+            for (Part part : recipe.parts) { buf.writeUtf(part.role, RecipeWireBounds.ROLE); buf.writeVarInt(part.slot); }
         }
     }
 }

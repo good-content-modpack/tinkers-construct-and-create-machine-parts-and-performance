@@ -65,6 +65,10 @@ class NativePneumaticsRatesTest {
         assertEquals(Math.sqrt(1.2 * 1.1), PneuProcessSettings.motionRate(1.2, 1.1, 1), 1e-12);
         assertTrue(PneuProcessSettings.motionRate(1, .8 * .9, 2) < 1);
         assertThrows(IllegalArgumentException.class, () -> PneuProcessSettings.motionRate(1, Double.NaN, 2));
+        assertThrows(IllegalArgumentException.class, () -> PneuProcessSettings.motionRate(1, 4, 1));
+        assertThrows(IllegalArgumentException.class, () -> PneuProcessSettings.motionRate(1, .5, 2));
+        assertThrows(IllegalArgumentException.class, () -> PneuProcessSettings.motionRate(1, .99, 0));
+        assertEquals(1.5, PneuProcessSettings.motionRate(1.5, 2.25, 2), 1e-12);
         assertThrows(IllegalArgumentException.class, () -> PneupressureSettings.compressionRate(1, 1, 2d));
     }
 }

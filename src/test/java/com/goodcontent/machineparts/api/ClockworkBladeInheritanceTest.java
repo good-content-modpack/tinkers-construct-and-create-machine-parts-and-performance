@@ -24,6 +24,19 @@ class ClockworkBladeInheritanceTest {
         }
     }
 
+    @Test void onlyMissingStockLengthDefaultsAndInheritedRatingIsNotSawPayment() {
+        var stock = new net.minecraft.nbt.CompoundTag();
+        assertEquals(1, com.goodcontent.machineparts.integration.clockwork.ClockworkPartSettings.assemblyLength(stock, false));
+        assertTrue(Double.isNaN(com.goodcontent.machineparts.integration.clockwork.ClockworkPartSettings.assemblyLength(stock, true)));
+        stock.putString("BladeLength", "not a numeric tag");
+        assertTrue(Double.isNaN(com.goodcontent.machineparts.integration.clockwork.ClockworkPartSettings.assemblyLength(stock, false)));
+        stock.putDouble("BladeLength", 3.0);
+        assertEquals(3, com.goodcontent.machineparts.integration.clockwork.ClockworkPartSettings.assemblyLength(stock.copy(), true));
+        var inherited = segments(Map.of("blade_0", Map.of("actuator_response", 1d, "blade_length", 3d)));
+        var rating = new MachineSettings(OUTPUT, NumericEvaluator.evaluate(OUTPUT, inherited, null), Map.of(), null, inherited);
+        assertFalse(com.goodcontent.machineparts.integration.clockwork.ClockworkPartSettings.paidBladeRating(rating));
+    }
+
     @Test void malformedLengthCannotTurnIntoDefaultStockRating() {
         for (double length : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class, () -> NumericEvaluator.evaluate(OUTPUT,

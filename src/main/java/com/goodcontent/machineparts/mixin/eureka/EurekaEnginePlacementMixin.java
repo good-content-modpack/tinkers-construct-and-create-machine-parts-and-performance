@@ -20,7 +20,7 @@ public abstract class EurekaEnginePlacementMixin {
     @Inject(method = "updateCustomBlockEntityTag(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/item/ItemStack;)Z", at = @At("RETURN"))
     private static void manufacturing$installEureka(Level level, Player player, BlockPos pos, ItemStack stack, CallbackInfoReturnable<Boolean> ci) {
         if (level.isClientSide || !(level.getBlockEntity(pos) instanceof EngineBlockEntity engine)
-            || !((Object) engine instanceof EurekaEngineData data)) return;
+            || !((Object) engine instanceof EurekaEngineData data) || !SettingsNbt.hasRecord(stack.getTag())) return;
         var settings = SettingsNbt.read(stack.getTag(), EurekaEngineSettings.OUTPUT);
         data.manufacturing$setEngineSettings(EurekaEngineSettings.valid(settings) ? settings : null);
         engine.setChanged();

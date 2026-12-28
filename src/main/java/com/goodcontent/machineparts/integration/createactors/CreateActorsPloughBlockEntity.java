@@ -26,6 +26,14 @@ public final class CreateActorsPloughBlockEntity extends BlockEntity {
         if (settings != null) tag.put(SettingsNbt.KEY, settings.copy());
     }
 
+    public static boolean isEmptyPistonPayload(CompoundTag saved) {
+        for (String key : saved.getAllKeys()) {
+            if (!(key.equals("ForgeData") || key.equals("ForgeCaps"))
+                || !(saved.get(key) instanceof CompoundTag data) || !data.isEmpty()) return false;
+        }
+        return true;
+    }
+
     public void install(CompoundTag fromItem) {
         settings = BoundedNbt.copyOrNull(fromItem == null ? null : fromItem.get(SettingsNbt.KEY));
         setChanged();

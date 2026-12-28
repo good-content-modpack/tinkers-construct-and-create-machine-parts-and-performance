@@ -20,11 +20,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class PneuTransferPlacementMixin {
     @Inject(method = "setPlacedBy", at = @At("TAIL"), remap = true)
     private void betterManufacturing$place(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack, CallbackInfo ci) {
-        if (level.isClientSide || !(level.getBlockEntity(pos) instanceof PneuTransferSettingsHolder holder)) return;
+        if (level.isClientSide || !level.getBlockState(pos).is(state.getBlock())
+            || !(level.getBlockEntity(pos) instanceof PneuTransferSettingsHolder holder)) return;
         String output = String.valueOf(ForgeRegistries.BLOCKS.getKey(state.getBlock()));
         if (!PneuTransferSettings.supports(output)) return;
         // A native BlockEntityTag may have just loaded on placement; the top-level crafted record is authoritative.
-        var settings = SettingsNbt.read(stack.getTag(), output);
-        if (settings != null) holder.betterManufacturing$setTransferSettings(settings);
+        var tag = stack.getTag();
+        if (tag != null && tag.contains(SettingsNbt.KEY))
+            holder.betterManufacturing$setTransferSettings(SettingsNbt.read(tag, output));
     }
 }

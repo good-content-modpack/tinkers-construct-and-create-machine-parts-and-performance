@@ -13,6 +13,11 @@ public final class ManufacturingTooltips {
         if (id == null || id.toString().equals("create:mechanical_harvester")) return; // Construction-only; historical tags confer no native work.
         var settings = SettingsNbt.read(stack.getTag(), id.toString());
         if (settings == null) return;
+        if (id.toString().equals("create:mechanical_drill")
+            && com.goodcontent.machineparts.integration.create.DrillEngineering.fromSettings(settings).tier() == null) {
+            event.getToolTip().add(Component.translatable("machine_parts.variant.inactive_tier").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         // Do not describe an otherwise valid wrong-family tag as a rating when its consumer uses baseline.
         var required = switch (id.toString()) {
             case "create:encased_fan", "create:propeller" -> java.util.Set.of("airflow");
@@ -55,8 +60,7 @@ public final class ManufacturingTooltips {
                     property.replace('_', ' '), value).withStyle(ChatFormatting.GRAY));
             }
         });
-        if (settings.harvestTier() != null && (id.toString().equals("create:mechanical_drill")
-            || id.toString().equals("create:mechanical_saw")))
+        if (settings.harvestTier() != null)
             event.getToolTip().add(Component.translatable("machine_parts.variant.tier", settings.harvestTier())
                 .withStyle(ChatFormatting.GRAY));
     }

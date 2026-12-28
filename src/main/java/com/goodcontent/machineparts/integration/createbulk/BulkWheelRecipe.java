@@ -3,6 +3,7 @@ package com.goodcontent.machineparts.integration.createbulk;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.goodcontent.machineparts.tconstruct.NativePartCapture;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.simibubi.create.content.kinetics.crafter.MechanicalCraftingRecipe;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
@@ -11,7 +12,6 @@ import net.minecraft.util.GsonHelper;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.registries.ForgeRegistries;
 import java.util.HashSet;
@@ -32,17 +32,22 @@ public final class BulkWheelRecipe extends MechanicalCraftingRecipe {
         for (var part : parts) if (part.slot() < 0 || part.slot() >= getWidth() * getHeight() || getIngredients().get(part.slot()).isEmpty()
                 || !slots.add(part.slot()) || !roles.add(part.role())) throw new IllegalArgumentException("Invalid wheel part slot");
         if (!roles.equals(java.util.Set.of("hammer", "plate"))) throw new IllegalArgumentException("Invalid wheel roles");
+        var output = base.getResultItem(RegistryAccess.EMPTY);
+        validateResult(base.getId(), String.valueOf(ForgeRegistries.ITEMS.getKey(output.getItem())), output.getCount());
         this.parts = List.copyOf(parts); this.function = function;
     }
     @Override public RecipeSerializer<?> getSerializer() { return com.goodcontent.machineparts.recipe.ManufacturingRecipes.BULK_WHEEL_VARIANT.get(); }
     @Override public boolean matches(CraftingContainer grid, Level level) {
         return super.matches(grid, level) && !assemble(grid, level.registryAccess()).isEmpty();
     }
+    static void validateResult(ResourceLocation recipe, String outputId, int count) {
+        if (!"create:crushing_wheel".equals(outputId) || count != 2)
+            throw new IllegalArgumentException("Wheel recipe " + recipe + " must produce two create:crushing_wheel");
+    }
     @Override public ItemStack assemble(CraftingContainer grid, RegistryAccess access) {
-        for (int y = 0; y <= grid.getHeight() - getHeight(); y++) for (int x = 0; x <= grid.getWidth() - getWidth(); x++) {
-            if (!matchesAt(grid, x, y)) continue;
+        return MechanicalLayout.assemble(this, grid, layout -> {
             var inputs = new LinkedHashMap<String, ItemStack>();
-            for (var part : parts) inputs.put(part.role(), grid.getItem(x + part.slot() % getWidth() + (y + part.slot() / getWidth()) * grid.getWidth()));
+            for (var part : parts) inputs.put(part.role(), layout.part(grid, part.slot()));
             var output = super.assemble(grid, access);
             var id = ForgeRegistries.ITEMS.getKey(output.getItem());
             if (id == null || output.getCount() != 2) return ItemStack.EMPTY;
@@ -51,17 +56,7 @@ public final class BulkWheelRecipe extends MechanicalCraftingRecipe {
                     () -> BulkPartSettings.bake(id.toString(), function, inputs)));
                 return output;
             } catch (IllegalArgumentException invalid) { return ItemStack.EMPTY; }
-        }
-        return ItemStack.EMPTY;
-    }
-    private boolean matchesAt(CraftingContainer grid, int sx, int sy) {
-        for (int y = 0; y < grid.getHeight(); y++) for (int x = 0; x < grid.getWidth(); x++) {
-            int px = x - sx, py = y - sy;
-            var expected = px < 0 || py < 0 || px >= getWidth() || py >= getHeight() ? net.minecraft.world.item.crafting.Ingredient.EMPTY
-                    : getIngredients().get(px + py * getWidth());
-            if (!expected.test(grid.getItem(x + y * grid.getWidth()))) return false;
-        }
-        return true;
+        });
     }
     public List<Part> parts() { return parts; }
     public String function() { return function; }
@@ -97,7 +92,8 @@ public final class BulkWheelRecipe extends MechanicalCraftingRecipe {
                     throw new IllegalArgumentException("Wheel part outside native occupied pattern");
                 parts.add(new Part(GsonHelper.getAsString(part, "role"), (y - top) * base.getWidth() + x - left));
             }
-            return new BulkWheelRecipe(base, GsonHelper.getAsString(json, "function"), parts);
+            try { return new BulkWheelRecipe(base, GsonHelper.getAsString(json, "function"), parts); }
+            catch (IllegalArgumentException invalid) { throw new JsonParseException("Invalid wheel recipe " + id, invalid); }
         }
         @Override public BulkWheelRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
             var base = nativeSerializer.fromNetwork(id, buf);

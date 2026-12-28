@@ -31,7 +31,7 @@ public abstract class TrackworkOleoMixin implements TrackworkVariant {
     }
     @Inject(method = "read", at = @At("TAIL"))
     private void manufacturing$read(CompoundTag tag, boolean clientPacket, CallbackInfo ci) {
-        manufacturing$variant = SettingsNbt.read(tag, manufacturing$outputId());
+        manufacturing$variant = TrackworkSettings.read(tag, manufacturing$outputId());
     }
     /** An unpowered oleo has no Create stress; its rated hub tunes the native suspension scale only. */
     @Redirect(method = "tick", at = @At(value = "FIELD", target = "Ledn/stratodonut/trackwork/tracks/blocks/OleoWheelBlockEntity;suspensionScale:D", opcode = 180))

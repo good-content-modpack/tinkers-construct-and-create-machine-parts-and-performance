@@ -54,7 +54,14 @@ public final class PneuTransferSettings {
     }
 
     public static int scale(int amount, Object entity) {
-        return Math.max(1, (int) Math.round(amount * rate(entity)));
+        return scaleAmount(amount, rate(entity));
+    }
+
+    static int scaleAmount(int amount, double rate) {
+        if (amount <= 0) return 0;
+        long min = (long) Math.ceil(amount * .75);
+        long max = (long) Math.floor(amount * 1.5);
+        return (int) Math.max(min, Math.min(Math.min(Integer.MAX_VALUE, max), Math.round(amount * rate)));
     }
 
     /** Integer-native timers/divisors round toward the baseline to keep effective throughput bounded. */

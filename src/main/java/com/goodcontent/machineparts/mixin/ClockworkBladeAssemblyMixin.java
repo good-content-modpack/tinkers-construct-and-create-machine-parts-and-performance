@@ -43,7 +43,7 @@ public abstract class ClockworkBladeAssemblyMixin {
                 }
                 configured = true;
             }
-            double segment = input.getTag() == null ? 0 : input.getTag().getDouble("BladeLength");
+            double segment = com.goodcontent.machineparts.integration.clockwork.ClockworkPartSettings.assemblyLength(input.getTag(), baked != null);
             if (!Double.isFinite(segment) || segment <= 0) invalidLength = true;
             double rate = baked == null ? 1 : baked.properties().get("actuator_response");
             weighted += segment * rate;

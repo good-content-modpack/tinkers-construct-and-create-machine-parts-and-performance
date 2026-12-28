@@ -19,6 +19,25 @@ CLASSES = [
     'content/schematics/requirement/ItemRequirement', 'content/schematics/requirement/ItemRequirement$StackRequirement']
 
 
+def main_revision(manifest):
+    # Jar manifest continuations are byte-level (even UTF-8 can span a fold).
+    fields = []
+    for line in manifest.splitlines():
+        if not line:
+            break
+        if line.startswith(b' '):
+            if not fields:
+                raise ValueError('Invalid Create manifest continuation')
+            fields[-1] += line[1:]
+        else:
+            fields.append(line)
+    hashes = [field.partition(b': ')[2].decode('utf-8') for field in fields
+              if field.partition(b': ')[0].lower() == b'git-hash']
+    if len(hashes) > 1:
+        raise ValueError('Duplicate main Git-Hash in Create manifest')
+    return hashes[0] if hashes else None
+
+
 def verify(pin_path, slim_path, cache):
     pin = tomllib.loads(pin_path.read_text()); public_path = cache / pin['filename']
     public = public_path.read_bytes(); slim = slim_path.read_bytes()
@@ -26,8 +45,7 @@ def verify(pin_path, slim_path, cache):
         raise ValueError('Public Create JAR does not match Packwiz pin')
     with ZipFile(public_path) as distribution, ZipFile(slim_path) as fixture:
         def revision(jar):
-            manifest = dict(line.split(': ', 1) for line in jar.read('META-INF/MANIFEST.MF').decode().splitlines() if ': ' in line)
-            return manifest.get('Git-Hash')
+            return main_revision(jar.read('META-INF/MANIFEST.MF'))
         commit = revision(distribution)
         if not commit or revision(fixture) != commit: raise ValueError('Create fixture source revision differs')
         classes = {}

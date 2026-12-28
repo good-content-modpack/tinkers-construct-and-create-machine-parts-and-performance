@@ -12,7 +12,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Native rail slope, corner, powered-rail and station decisions precede this bounded drive multiplier. */
 @Mixin(targets = "dev.murad.shipping.entity.custom.train.locomotive.AbstractLocomotiveEntity", remap = false)
-public abstract class LittleLogisticsLocomotiveMixin {
+public abstract class LittleLogisticsLocomotiveMixin implements LittleLogisticsRuntime.RatedOwner {
+    @org.spongepowered.asm.mixin.Unique private final com.goodcontent.machineparts.persistence.SettingsViewCache<Double> manufacturing$rates =
+        new com.goodcontent.machineparts.persistence.SettingsViewCache<>();
+    @Override public com.goodcontent.machineparts.persistence.SettingsViewCache<Double> manufacturing$rateCache() { return manufacturing$rates; }
     @Shadow private double speedLimit;
 
     @Inject(method = "tickSpeedLimit", at = @At(value = "FIELD", target = "Ldev/murad/shipping/entity/custom/train/locomotive/AbstractLocomotiveEntity;speedLimit:D", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER))

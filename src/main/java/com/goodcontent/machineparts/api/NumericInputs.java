@@ -26,6 +26,8 @@ public record NumericInputs(String function,
         }, entry -> {
             if (entry.getValue().isEmpty() || entry.getValue().size() > 10)
                 throw new IllegalArgumentException("Invalid part stat count");
+            // Validate even evidence which this output's evaluator does not consume.
+            entry.getValue().forEach((measure, pair) -> pair.rate(measure));
             return Map.copyOf(entry.getValue());
         })));
         components = Map.copyOf(components.entrySet().stream().collect(java.util.stream.Collectors.toMap(entry -> {

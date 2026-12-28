@@ -32,7 +32,7 @@ public abstract class TrackworkWheelMixin implements TrackworkVariant {
     }
     @Inject(method = "read", at = @At("TAIL"))
     private void manufacturing$read(CompoundTag tag, boolean clientPacket, CallbackInfo ci) {
-        manufacturing$variant = SettingsNbt.read(tag, manufacturing$outputId());
+        manufacturing$variant = TrackworkSettings.read(tag, manufacturing$outputId());
     }
     /** Changes the native suspension response supplied to its controller, not radius or travel. */
     @Redirect(method = "tick", at = @At(value = "FIELD", target = "Ledn/stratodonut/trackwork/tracks/blocks/WheelBlockEntity;suspensionScale:D", opcode = 180))

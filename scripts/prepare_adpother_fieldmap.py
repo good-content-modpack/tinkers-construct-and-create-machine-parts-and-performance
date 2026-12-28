@@ -80,6 +80,12 @@ def derived(raw):
     return result, original, revised
 
 
+def entry_counts(original, revised):
+    changed = [name for name in original if original[name] != revised[name]]
+    return {'entry_count': len(original), 'class_count': sum(name.endswith('.class') for name in original),
+            'entry_byte_changes': changed, 'preserved_entry_count': len(original) - len(changed)}
+
+
 def artifact_paths(root):
     directory = root / 'maven' / GROUP.replace('.', '/') / ARTIFACT / VERSION
     return (directory / f'{ARTIFACT}-{VERSION}.jar',
@@ -131,8 +137,7 @@ def prepare(raw, mapped_cache, root):
         'derived_hook_sha256': digest(revised[HOOK]),
         'original_expression': BEFORE.decode(), 'derived_expression': AFTER.decode(),
         'api': 'Forge CoreMods 5.2.4 ASMAPI.mapField uses ModLauncher Domain.FIELD; MCPNamingService srg-to-mcp mapping is independently verified in runtime debug log. Actual transformed instruction/callback remain unproven until separately authorized native run.',
-        'entry_count': 705, 'class_count': 332, 'entry_byte_changes': [HOOK],
-        'preserved_entry_count': 691, 'coremods_json_sha256': digest(original[RESOURCE]),
+        **entry_counts(original, revised), 'coremods_json_sha256': digest(original[RESOURCE]),
         'mods_toml_sha256': digest(original['META-INF/mods.toml']),
         'manifest_sha256': digest(original['META-INF/MANIFEST.MF']),
         'derived_raw_artifact': str(jar.resolve()), 'derived_raw_sha256': digest(result),
@@ -150,7 +155,19 @@ def prepare(raw, mapped_cache, root):
     verify_pinned(raw, mapped_cache)
     print(f'DEV_ADPOTHER_RAW={jar} SHA256={digest(result)}')
     print(f'DEV_ADPOTHER_PROVENANCE={receipt} SHA256={digest(encoded)}')
-    print(f'DEV_ADPOTHER_COORDINATE={COORDINATE} CHANGED_ENTRIES={HOOK} PRESERVED=704/705')
+    print(f"DEV_ADPOTHER_COORDINATE={COORDINATE} CHANGED_ENTRIES={HOOK} "
+          f"PRESERVED={record['preserved_entry_count']}/{record['entry_count']}")
+
+
+def check_mapped_entries(original, pinned_mapped, entries):
+    if entries[HOOK] != original[HOOK].replace(BEFORE, AFTER):
+        raise ValueError('ForgeGradle dev artifact lost or changed the one-site FIELD map hook')
+    if entries[RESOURCE] != original[RESOURCE] or entries['META-INF/mods.toml'] != original['META-INF/mods.toml']:
+        raise ValueError('ForgeGradle dev artifact changed AdPother registration/identity')
+    pinned_classes = {name: data for name, data in pinned_mapped.items() if name.endswith('.class')}
+    candidate_classes = {name: data for name, data in entries.items() if name.endswith('.class')}
+    if candidate_classes != pinned_classes:
+        raise ValueError('Dev artifact classes differ from the pinned mapped inventory')
 
 
 def verify_mapped(raw, mapped_cache, root, path):
@@ -160,10 +177,8 @@ def verify_mapped(raw, mapped_cache, root, path):
         raise ValueError(f'No ForgeGradle-derived dev artifact: {path}')
     mapped_bytes = path.read_bytes()
     _, entries, _ = inventory(mapped_bytes)
-    if entries[HOOK] != original[HOOK].replace(BEFORE, AFTER):
-        raise ValueError('ForgeGradle dev artifact lost or changed the one-site FIELD map hook')
-    if entries[RESOURCE] != original[RESOURCE] or entries['META-INF/mods.toml'] != original['META-INF/mods.toml']:
-        raise ValueError('ForgeGradle dev artifact changed AdPother registration/identity')
+    _, pinned_mapped, _ = inventory(checked(mapped_cache, MAPPED_SHA, 'Existing ForgeGradle mapped AdPother'))
+    check_mapped_entries(original, pinned_mapped, entries)
     print(f'DEV_ADPOTHER_FG_MAPPED={path} SHA256={digest(mapped_bytes)}')
     print('DEV_ADPOTHER_FG_FIELD_EXPR_PRESENT=true TRANSFORMED_GETFIELD_AND_POLLUTION_CALLBACK=UNPROVEN')
 

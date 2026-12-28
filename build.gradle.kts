@@ -1,3 +1,7 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.io.OutputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -27,11 +31,7 @@ val withCreate = !providers.gradleProperty("withoutCreate").map(String::toBoolea
 val createCoordinate = "com.simibubi.create:create-1.20.1:6.0.8-289:slim"
 val createUpstream by configurations.creating { isTransitive = false }
 val nativeProfile = providers.gradleProperty("manufacturingNativeProfile").getOrElse("core")
-// Opt-in catalogue GameTests leave existing native populations untouched.
-// Example (after source authoring): ./gradlew -PmanufacturingNativeProfile=catalogue
-// -PmanufacturingCatalogueFixture=true runGameTestServer. For create/pneu, pass the
-// existing profile's base -PmanufacturingNativeTestCount; the fixture adds 1 (or 4
-// for catalogue) to the required total and receipt automatically.
+// Opt-in catalogue GameTests add one reviewed case, or four in the standalone catalogue profile.
 val catalogueFixtureEnabled = providers.gradleProperty("manufacturingCatalogueFixture").map(String::toBooleanStrict).getOrElse(false)
 require(!catalogueFixtureEnabled || nativeProfile in setOf("create", "create_powergrid", "pneu", "catalogue")) {
     "Catalogue native fixtures require a supported optional-owner profile"
@@ -46,9 +46,15 @@ val upstreamCache = providers.environmentVariable("BC_UPSTREAM_MOD_DIR")
 // DISTINCT local coordinate; normal ForgeGradle deobf maps that raw archive.
 val devAdpotherRoot = layout.buildDirectory.dir("generated/dev-adpother-fieldmap")
 val devAdpotherCoordinate = "com.goodcontent.machineparts.dev:adpother-fieldmap-1.20.1:8.1.54.0-fieldmap.1"
+val nativeAdpotherRuntime by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
 val originalAdpother = file("$upstreamCache/AdPother-1.20.1-8.1.54.0-build.2396.jar")
-val originalMappedAdpother = gradle.gradleUserHomeDir.resolve(
-    "caches/forge_gradle/deobf_dependencies/local/AdPother/1.20.1-8.1.54.0-build.2396_mapped_official_1.20.1/AdPother-1.20.1-8.1.54.0-build.2396_mapped_official_1.20.1.jar")
+// The mapped original is a verification input only, never a profile runtime dependency.
+val originalMappedAdpother = providers.gradleProperty("manufacturingAdpotherMappedOriginal").map { file(it) }
+    .orElse(gradle.gradleUserHomeDir.resolve(
+        "caches/forge_gradle/deobf_dependencies/local/AdPother/1.20.1-8.1.54.0-build.2396_mapped_official_1.20.1/AdPother-1.20.1-8.1.54.0-build.2396_mapped_official_1.20.1.jar")).get()
 if (nativeProfile == "fluids") repositories {
     maven {
         url = uri(devAdpotherRoot.map { it.dir("maven") }.get().asFile)
@@ -65,7 +71,7 @@ val verifyDevAdpotherMapped by tasks.registering {
     dependsOn(prepareDevAdpotherFieldmap)
     outputs.upToDateWhen { false }
     doLast {
-        val matches = configurations.runtimeClasspath.get().files.filter { it.isFile && it.name.contains("adpother", ignoreCase = true) }
+        val matches = nativeAdpotherRuntime.files.filter { it.isFile && it.name.contains("adpother", ignoreCase = true) }
         check(matches.size == 1 && matches.single().name.startsWith("adpother-fieldmap-1.20.1-8.1.54.0-fieldmap.1_mapped_")) {
             "Exactly one distinct derived mapped AdPother dependency is required, not the pinned original: $matches"
         }
@@ -85,8 +91,9 @@ val verifyDevAdpotherMapped by tasks.registering {
 // inputs, then remap stale SRG mixin selector strings in an isolated generated JAR.
 val devBumblezoneRoot = layout.buildDirectory.dir("generated/dev-bumblezone-userdev")
 val pinnedBumblezone = file("$upstreamCache/the_bumblezone-7.20.1-1.20.1-forge.jar")
-val mappedBumblezone = gradle.gradleUserHomeDir.resolve(
-    "caches/forge_gradle/deobf_dependencies/local/the_bumblezone/7.20.1-1.20.1-forge_mapped_official_1.20.1/the_bumblezone-7.20.1-1.20.1-forge_mapped_official_1.20.1.jar")
+val mappedBumblezone = providers.gradleProperty("manufacturingBumblezoneMappedOriginal").map { file(it) }
+    .orElse(gradle.gradleUserHomeDir.resolve(
+        "caches/forge_gradle/deobf_dependencies/local/the_bumblezone/7.20.1-1.20.1-forge_mapped_official_1.20.1/the_bumblezone-7.20.1-1.20.1-forge_mapped_official_1.20.1.jar")).get()
 val devBumblezoneJar = devBumblezoneRoot.map { it.file("the_bumblezone-7.20.1-1.20.1-forge-userdev-selectors.jar") }
 val prepareDevBumblezoneUserdev by tasks.registering(Exec::class) {
     dependsOn("createSrgToMcp")
@@ -136,12 +143,45 @@ listOf(industrialHeatRuntime, hazardsRuntime, airtightRuntime).forEach { owner -
     tasks.named(owner.compileJavaTaskName) { enabled = false }
     tasks.named(owner.processResourcesTaskName) { enabled = false }
 }
+val spiceOwner = file("../farmers-delight-and-dynamic-trees-spices-sauces-and-seasoning")
+val waterOwner = file("../thirst-was-taken-water-collection-and-purification")
+val spiceOwnerClasses = spiceOwner.resolve("build/classes/java/main")
+val waterOwnerClasses = waterOwner.resolve("build/classes/java/main")
+val physiologyOwnerClasses = providers.gradleProperty("physiologyCompileClasses").map { file(it) }
+    .getOrElse(file("../diet-nutrition-and-metabolism/build/classes/java/main"))
+val compileSpiceApiOwner by tasks.registering(Exec::class) {
+    workingDir(spiceOwner)
+    commandLine("./gradlew", "--offline", "--no-daemon", "--max-workers=2", "compileJava")
+}
+val compileWaterApiOwner by tasks.registering(Exec::class) {
+    dependsOn(compileSpiceApiOwner)
+    workingDir(waterOwner)
+    commandLine("./gradlew", "--offline", "--no-daemon", "--max-workers=2",
+        "-PtypedSpiceCompileClasses=${spiceOwnerClasses.absolutePath}",
+        "-PphysiologyCompileClasses=${physiologyOwnerClasses.absolutePath}", "compileJava")
+    doFirst {
+        check(spiceOwnerClasses.resolve("com/goodcontent/spicesandseasoning/api/event/NativePlacedServingEvent.class").isFile) {
+            "Spice owner compilation did not produce its native serving API: $spiceOwnerClasses"
+        }
+        check(physiologyOwnerClasses.resolve("com/goodcontent/nutritionandmetabolism/api/BeverageProfiles.class").isFile) {
+            "Water requires a compiled Physiology provider SDK; Physiology's full build also requires Water. " +
+                "Bind an approved existing provider SDK with -PphysiologyCompileClasses; Manufacturing cannot bootstrap that owner cycle."
+        }
+    }
+}
 val compileIndustrialHeatOwner by tasks.registering(Exec::class) {
+    dependsOn(compileWaterApiOwner)
     workingDir(file("../create-heat-pipes-and-coolant-loops"))
     commandLine("./gradlew", "--offline", "--no-daemon", "--max-workers=2",
-        "-PtypedWaterCompileClasses=${file("../thirst-was-taken-water-collection-and-purification/build/classes/java/main").absolutePath}",
-        "-PtypedSpiceCompileClasses=${file("../farmers-delight-and-dynamic-trees-spices-sauces-and-seasoning/build/classes/java/main").absolutePath}",
-        "compileKotlin", "compileJava", "processResources")
+        "-PtypedWaterCompileClasses=${waterOwnerClasses.absolutePath}",
+        "-PtypedSpiceCompileClasses=${spiceOwnerClasses.absolutePath}", "compileKotlin", "compileJava", "processResources")
+    doFirst {
+        val water = "com/goodcontent/watercollection/api/NativeDrinkProducedEvent.class"
+        val spice = listOf("api/event/NativePlacedAgeEvent.class", "seasoning/KaleidoscopePlacedFood.class")
+        check(waterOwnerClasses.resolve(water).isFile && spice.all {
+            spiceOwnerClasses.resolve("com/goodcontent/spicesandseasoning/$it").isFile
+        }) { "Water/Spice producer tasks did not provide the typed APIs required by Industrial Heat" }
+    }
 }
 val compileRailBeetleOwner by tasks.registering(Exec::class) {
     workingDir(file("../rail-beetle-automatic-track-layer"))
@@ -202,10 +242,38 @@ val clientFixture by sourceSets.creating {
     runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
 }
 require(nativeProfile == "core" || withCreate) { "Wave-two native profiles require Create" }
-val nativeTestCount = providers.gradleProperty("manufacturingNativeTestCount").map(String::toInt).orNull
-    ?: if (withCreate) 24 else 12 // Includes vanilla boat crafting and placement in both profiles.
+val baseNativeTestCount = when (nativeProfile) {
+    "core" -> if (withCreate) 24 else 12
+    "create" -> 38
+    "create_bumblezone" -> 39
+    "create_powergrid" -> 40
+    "fluids" -> 32
+    "pneu" -> 47
+    "catalogue" -> 24
+    else -> error("Unknown native profile")
+}
+providers.gradleProperty("manufacturingNativeTestCount").map(String::toInt).orNull?.let { assertion ->
+    require(assertion == baseNativeTestCount) { "$nativeProfile base roster is $baseNativeTestCount; count is an assertion, not an override" }
+}
 val catalogueTestCount = if (!catalogueFixtureEnabled) 0 else if (nativeProfile == "catalogue") 4 else 1
-val expectedNativeTestCount = nativeTestCount + catalogueTestCount
+val expectedNativeTestCount = baseNativeTestCount + catalogueTestCount
+val nativeRosterGroups = setOf("main") + (if (withCreate) setOf("createFixture") else emptySet()) + when (nativeProfile) {
+    "create" -> setOf("wave2CreateFixture")
+    "create_bumblezone" -> setOf("wave2CreateFixture", "harvester")
+    "create_powergrid" -> setOf("wave2CreateFixture", "wave2PowergridFixture")
+    "fluids" -> setOf("wave2FluidsHeatFixture")
+    "pneu" -> setOf("wave2PneuMechanicsFixture", "wave2PneuProcessFixture")
+    "catalogue" -> setOf("catalogueOptionalFixture")
+    else -> emptySet()
+} + (if (catalogueFixtureEnabled && nativeProfile != "catalogue") {
+    if (nativeProfile == "pneu") setOf("cataloguePneuFixture") else setOf("catalogueCreateFixture")
+} else emptySet())
+val expectedNativeGameTests = file("gradle/native-test-roster.tsv").readLines()
+    .filterNot { it.isBlank() || it.startsWith("#") }.map { it.split('\t', limit = 2) }
+    .filter { it[0] in nativeRosterGroups }.map { it[1] }.sorted()
+check(expectedNativeGameTests.size == expectedNativeTestCount && expectedNativeGameTests.toSet().size == expectedNativeTestCount) {
+    "$nativeProfile pinned native roster must contain $expectedNativeTestCount distinct IDs"
+}
 val authoredDrillData = listOf(
     "create/recipes/crafting/kinetics/mechanical_drill.json",
     "create/loot_tables/blocks/mechanical_drill.json",
@@ -232,6 +300,36 @@ tasks.named<ProcessResources>(createFixture.processResourcesTaskName) {
         from(file("../../good-content-modpack/kubejs/data/$relative")) { into("data/${relative.substringBeforeLast('/')}") }
     }
 }
+val selectedPackData = providers.provider {
+    val roots = when (nativeProfile) {
+        "create", "create_bumblezone" -> listOf("create", "createsifter", "machine_parts")
+        "create_powergrid" -> listOf("create", "createsifter", "powergrid", "machine_parts")
+        "catalogue" -> listOf("create", "vs_clockwork", "complicated_bees", "sophisticatedstorage", "sophisticatedbackpacks", "machine_parts")
+        "fluids" -> listOf("create", "heat_pipes", "machine_parts")
+        "pneu" -> listOf("pneumaticcraft", "compressedcreativity", "machine_parts")
+        else -> emptyList()
+    }
+    if (roots.isEmpty()) emptyList() else {
+        val optionalLoot = setOf("machine_parts", "complicated_bees", "sophisticatedstorage")
+        val trees = roots.flatMap { root -> listOf("recipes", "loot_tables").flatMap { kind ->
+            val path = "data/$root/$kind"
+            val files = fileTree(packRoot.resolve(path)).files.toList()
+            check(files.isNotEmpty() || kind == "loot_tables" && root in optionalLoot) {
+                "$nativeProfile fixture requires nonempty pack data under $path"
+            }
+            files
+        } }
+        val explicit = listOf(packRoot.resolve("data/tconstruct/tinkering/materials/stats/wood.json")) +
+            if (nativeProfile == "catalogue") listOf(packRoot.resolve("data/minecraft/recipes/gyrofuge_panel.json")) else emptyList()
+        (trees + explicit).also { files -> files.forEach { check(it.isFile) { "Missing production pack fixture data: $it" } } }
+            .sortedBy { it.absolutePath }
+    }
+}
+fun sha256File(input: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    DigestInputStream(input.inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
 tasks.named<ProcessResources>(wave2Fixture.processResourcesTaskName) {
     if (nativeProfile == "fluids") {
         dependsOn(compileIndustrialHeatOwner, compileHazardsOwner, compileAirtightOwner)
@@ -247,22 +345,9 @@ tasks.named<ProcessResources>(wave2Fixture.processResourcesTaskName) {
             }
         }
     }
-    // Production TCon override makes cheap-part availability differ from upstream defaults.
-    from(file(packRoot.resolve("data/tconstruct/tinkering/materials/stats/wood.json"))) {
-        into("data/tconstruct/tinkering/materials/stats")
-    }
-    // Real pack inputs for the selected family, not synthetic fixture registries.
-    val roots = when (nativeProfile) {
-        "create", "create_bumblezone" -> listOf("create", "createsifter", "machine_parts")
-        "create_powergrid" -> listOf("create", "createsifter", "powergrid", "machine_parts")
-        "catalogue" -> listOf("create", "vs_clockwork", "complicated_bees", "sophisticatedstorage", "sophisticatedbackpacks", "machine_parts")
-        "fluids" -> listOf("create", "heat_pipes", "machine_parts")
-        "pneu" -> listOf("pneumaticcraft", "compressedcreativity", "machine_parts")
-        else -> emptyList()
-    }
-    roots.forEach { name ->
-        from(file(packRoot.resolve("data/$name/recipes"))) { into("data/$name/recipes") }
-        from(file(packRoot.resolve("data/$name/loot_tables"))) { into("data/$name/loot_tables") }
+    from(selectedPackData) {
+        eachFile { path = file.relativeTo(packRoot).invariantSeparatorsPath }
+        includeEmptyDirs = false
     }
 }
 minecraft {
@@ -291,6 +376,7 @@ minecraft {
             property("forge.enableGameTest", "true")
             property("forge.gameTestServer", "true")
             property("forge.enabledGameTestNamespaces", modId)
+            property("machine_parts.expectedGameTests", expectedNativeGameTests.joinToString(","))
             if (withCreate) mods { named(modId) { source(createFixture); if (nativeProfile != "core") source(wave2Fixture) } }
             if (nativeProfile == "fluids") {
                 mods {
@@ -352,7 +438,6 @@ dependencies {
     // The pinned production Bumblezone JAR/cache are read-only. Only this required
     // userdev profile loads the derived official-mapped selector JAR, with every
     // original mixin/config and the positive harvester fixture retained.
-    if (nativeProfile == "create_bumblezone") runtimeOnly(files(devBumblezoneJar))
     if (nativeProfile == "create_powergrid") runtimeOnly(fg.deobf("local:powergrid-mc1.20.1:0.6.2"))
     if (nativeProfile in setOf("pneu", "fluids")) {
         runtimeOnly(fg.deobf("local:pneumaticcraft-repressurized:6.0.23+mc1.20.1"))
@@ -361,7 +446,7 @@ dependencies {
         listOf("local:kotlinforforge:4.13.0-all", "local:chemlib:1.20.1-2.0.19",
             "local:ForgeEndertech:1.20.1-11.1.12.0-build.2396")
             .forEach { runtimeOnly(fg.deobf(it)) }
-        runtimeOnly(fg.deobf(devAdpotherCoordinate))
+        add(nativeAdpotherRuntime.name, fg.deobf(devAdpotherCoordinate))
     }
     if (nativeProfile == "pneu") runtimeOnly(fg.deobf("local:compressedcreativity:1.20.1-0.2.0-all"))
     if (nativeProfile == "catalogue") {
@@ -404,15 +489,20 @@ tasks.processResources {
     filesMatching("META-INF/mods.toml") { expand(props) }
 }
 mixin { add(sourceSets.main.get(), "machine_parts.refmap.json"); config("machine_parts.mixins.json") }
-tasks.named<Jar>("jar") {
-    // Only main outputs belong to the production JAR. In particular, the
-    // fluids profile resolves a LOCAL dev-only AdPother mapping artifact and
-    // mounts additional GameTest/owner SourceSets; never package from it.
-    doFirst {
+val validateProductionProfile by tasks.registering {
+    doLast {
         check(nativeProfile == "core" && !clientFixtureEnabled) {
             "Production JAR requires the default core profile with no client fixture; refusing dev-only runtime inputs"
         }
     }
+}
+tasks.named<Jar>("jar") {
+    // Only main outputs belong to the production JAR. In particular, the
+    // fluids profile resolves a LOCAL dev-only AdPother mapping artifact and
+    // mounts additional GameTest/owner SourceSets; never package from it.
+    dependsOn(validateProductionProfile)
+    destinationDirectory.set(layout.buildDirectory.dir("dev-libs"))
+    archiveClassifier.set("dev")
     // main/resources carries an empty GameTest template for userdev. The native
     // doFirst copies it into each fresh gameteststructures/ root; shipping it in
     // the production mod archive would leak a dev-only fixture to players.
@@ -422,16 +512,26 @@ tasks.named<Jar>("jar") {
     filesMatching("machine_parts.refmap.json") { duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
     finalizedBy("reobfJar")
 }
-tasks.register<Copy>("stageRuntimeJar") {
-    doFirst {
-        check(nativeProfile == "core" && !clientFixtureEnabled) {
-            "Refusing to stage a production JAR from a fixture or derived-AdPother userdev profile"
-        }
+tasks.register("stageRuntimeJar") {
+    val reobf = tasks.named<net.minecraftforge.gradle.userdev.tasks.RenameJarInPlace>("reobfJar")
+    val remapped = reobf.flatMap { it.input }
+    val canonical = layout.buildDirectory.file("libs/${base.archivesName.get()}-$version.jar")
+    dependsOn(validateProductionProfile, reobf)
+    inputs.file(remapped).withPropertyName("reobfuscatedJar")
+    outputs.file(canonical)
+    outputs.upToDateWhen { false }
+    doLast {
+        check(reobf.get().state.didWork && reobf.get().state.failure == null) { "Expected a successful in-place reobfJar producer" }
+        val source = remapped.get().asFile.toPath()
+        val target = canonical.get().asFile.toPath()
+        Files.createDirectories(target.parent)
+        val scratch = Files.createTempFile(target.parent, ".machine-parts-stage-", ".jar")
+        try {
+            Files.copy(source, scratch, StandardCopyOption.REPLACE_EXISTING)
+            check(Files.mismatch(source, scratch) == -1L) { "Staged runtime differs from reobfJar output" }
+            Files.move(scratch, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { Files.deleteIfExists(scratch) }
     }
-    dependsOn("reobfJar")
-    from(layout.buildDirectory.file("reobfJar/output.jar"))
-    into(layout.buildDirectory.dir("libs"))
-    rename { "${base.archivesName.get()}-$version.jar" }
 }
 val verifyCoverage by tasks.registering(Exec::class) {
     group = "verification"
@@ -466,11 +566,15 @@ if (nativeProfile == "fluids") {
     tasks.matching { it.name == "prepareRunGameTestServer" }.configureEach { dependsOn(verifyDevAdpotherMapped) }
     tasks.matching { it.name == "runGameTestServer" }.configureEach {
         dependsOn(compileIndustrialHeatOwner, compileHazardsOwner, compileAirtightOwner, verifyDevAdpotherMapped)
+        (this as JavaExec).classpath += nativeAdpotherRuntime
     }
 }
 if (nativeProfile == "create_bumblezone") {
     tasks.matching { it.name == "prepareRunGameTestServer" }.configureEach { dependsOn(prepareDevBumblezoneUserdev) }
-    tasks.matching { it.name == "runGameTestServer" }.configureEach { dependsOn(prepareDevBumblezoneUserdev) }
+    tasks.matching { it.name == "runGameTestServer" }.configureEach {
+        dependsOn(prepareDevBumblezoneUserdev)
+        (this as JavaExec).classpath += files(devBumblezoneJar)
+    }
 }
 tasks.register("verifyFast") {
     group = "verification"
@@ -506,37 +610,27 @@ tasks.matching { it.name == "runGameTestServer" }.configureEach {
                 input.copyTo(destination)
             }
             directory.resolve("production-scripts.txt").writeText(scripts.joinToString("\n", postfix = "\n"))
-            val dataRoots = when (nativeProfile) {
-                "create", "create_bumblezone" -> listOf("create", "createsifter", "machine_parts")
-                "create_powergrid" -> listOf("create", "createsifter", "powergrid", "machine_parts")
-                "catalogue" -> listOf("create", "vs_clockwork", "complicated_bees", "sophisticatedstorage", "sophisticatedbackpacks", "machine_parts")
-                "fluids" -> listOf("create", "heat_pipes", "machine_parts")
-                else -> listOf("pneumaticcraft", "compressedcreativity", "machine_parts")
-            }
-            val packFiles = (dataRoots.flatMap { root ->
-                listOf("recipes", "loot_tables").flatMap { kind ->
-                    fileTree(packRoot.resolve("data/$root/$kind")).files.toList()
-                }
-            } + packRoot.resolve("data/tconstruct/tinkering/materials/stats/wood.json") +
-                (if (nativeProfile == "catalogue") listOf(packRoot.resolve("data/minecraft/recipes/gyrofuge_panel.json")) else emptyList())).sortedBy { it.absolutePath }
-            check(packFiles.all(File::isFile)) { "Missing production pack fixture data" }
-            // KubeJS data is a real high-priority pack. Merely copying cross-mod
-            // recipe JSON into Manufacturing dev-mod resources lets the native IH
-            // recipe with the same ID win; mount the exact selected pack bytes here.
-            packFiles.forEach { input ->
-                val destination = directory.resolve("kubejs/${input.relativeTo(packRoot).invariantSeparatorsPath}")
+            // Record the exact bytes copied to the high-priority KubeJS pack.
+            val packManifest = selectedPackData.get().map { input ->
+                val relative = input.relativeTo(packRoot).invariantSeparatorsPath
+                val destination = directory.resolve("kubejs/$relative")
                 destination.parentFile.mkdirs()
-                input.copyTo(destination)
-                check(destination.readBytes().contentEquals(input.readBytes())) { "Pack input copy changed bytes: $input" }
+                val digest = MessageDigest.getInstance("SHA-256")
+                DigestInputStream(input.inputStream(), digest).use { stream ->
+                    destination.outputStream().use { stream.transferTo(it) }
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                check(sha256File(destination) == hash) { "Pack input copy changed bytes: $input" }
+                "$relative\t$hash"
             }
-            directory.resolve("production-pack-inputs.txt").writeText(
-                packFiles.joinToString("\n", postfix = "\n") { input ->
-                    val hash = MessageDigest.getInstance("SHA-256").digest(input.readBytes())
-                        .joinToString("") { "%02x".format(it) }
-                    "${input.relativeTo(packRoot).invariantSeparatorsPath}\t$hash"
-                })
+            directory.resolve("production-pack-inputs.txt").writeText(packManifest.joinToString("\n", postfix = "\n"))
         }
-        directory.resolve("runtime-classpath.txt").writeText(configurations.runtimeClasspath.get().files.sortedBy { it.absolutePath }.joinToString("\n") { it.absolutePath })
+        val runtimeInputs = configurations.runtimeClasspath.get().files + when (nativeProfile) {
+            "fluids" -> nativeAdpotherRuntime.files
+            "create_bumblezone" -> setOf(devBumblezoneJar.get().asFile)
+            else -> emptySet()
+        }
+        directory.resolve("runtime-classpath.txt").writeText(runtimeInputs.sortedBy { it.absolutePath }.joinToString("\n") { it.absolutePath })
         val outputs = sourceSets.main.get().output.files + (if (withCreate) createFixture.output.files else emptySet()) +
             (if (nativeProfile != "core") wave2Fixture.output.files else emptySet())
         directory.resolve("fixture-inputs.txt").writeText(outputs.sortedBy { it.absolutePath }.joinToString("\n") { it.absolutePath })
@@ -575,7 +669,8 @@ tasks.matching { it.name == "runGameTestServer" }.configureEach {
         val passed = Regex("All (\\d+) required tests passed").findAll(log).map { it.groupValues[1].toInt() }.toList()
         check(complete == listOf(expectedNativeTestCount) && passed == listOf(expectedNativeTestCount)) { "Missing/incorrect native test population: complete=$complete passed=$passed" }
         check(log.contains("Game test server shutting down")) { "Native test server did not shut down normally" }
-        exec { commandLine("python3", "-B", "scripts/native_receipt.py", projectDir.absolutePath, nativeDirectory.get().asFile.absolutePath, expectedNativeTestCount.toString()) }
+        exec { commandLine("python3", "-B", "scripts/native_receipt.py", projectDir.absolutePath, nativeDirectory.get().asFile.absolutePath,
+            expectedNativeTestCount.toString(), nativeProfile, expectedNativeGameTests.joinToString(",")) }
     }
 }
 // Non-GameTest launches must never inherit the fluids-only derived AdPother
@@ -599,6 +694,7 @@ tasks.matching { it.name == "runClient" }.configureEach {
             // clientFixture deliberately has Java only, so no resource output directory exists.
             val outputs = sourceSets.main.get().output.files + createFixture.output.files + clientFixture.output.classesDirs.files
             directory.resolve("fixture-inputs.txt").writeText(outputs.sortedBy { it.absolutePath }.joinToString("\n") { it.absolutePath })
+            exec { commandLine("python3", "-B", "scripts/client_receipt.py", projectDir.absolutePath, directory.absolutePath, "--snapshot") }
         }
         doLast {
             val evidence = clientDirectory.get().asFile.resolve("client-witness.json")

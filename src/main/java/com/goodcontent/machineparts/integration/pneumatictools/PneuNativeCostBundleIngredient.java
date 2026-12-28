@@ -1,5 +1,7 @@
 package com.goodcontent.machineparts.integration.pneumatictools;
 
+import com.goodcontent.machineparts.persistence.SettingsNbt;
+import com.goodcontent.machineparts.recipe.RecipeWireBounds;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.network.FriendlyByteBuf;
@@ -31,13 +33,13 @@ public final class PneuNativeCostBundleIngredient extends AbstractIngredient {
     );
     private final Ingredient anchor;
     private final String marker;
+    private final String anchorWire;
 
     public PneuNativeCostBundleIngredient(Ingredient anchor, String marker) {
-        super(anchor.getItems().length == 0 ? java.util.stream.Stream.empty()
-            : java.util.Arrays.stream(anchor.getItems()).map(Ingredient.ItemValue::new));
         if (anchor.isEmpty()) throw new IllegalArgumentException("Empty native cost anchor");
         this.marker = requireMarker(marker);
         this.anchor = anchor;
+        this.anchorWire = RecipeWireBounds.utf(anchor.toJson().toString(), 4096, "PNCR bundle anchor");
     }
 
     public static String requireMarker(String marker) {
@@ -48,14 +50,35 @@ public final class PneuNativeCostBundleIngredient extends AbstractIngredient {
     }
 
     @Override public boolean test(@Nullable ItemStack stack) {
-        return stack != null && !stack.isEmpty() && !isTank(stack)
-            && stack.hasTag() && stack.getTag().getString(KEY).equals(marker) && anchor.test(stack);
+        if (!eligible(stack) || !stack.hasTag() || !stack.getTag().getString(KEY).equals(marker)) return false;
+        if (anchor.isSimple()) return anchor.test(stack);
+        // NBT-sensitive anchors validate the exact paid material before our route marker.
+        ItemStack unmarked = stack.copy();
+        unmarked.removeTagKey(KEY);
+        return anchor.test(unmarked);
     }
 
-    private static boolean isTank(ItemStack stack) {
+    @Override public ItemStack[] getItems() {
+        return java.util.Arrays.stream(anchor.getItems()).filter(PneuNativeCostBundleIngredient::unmarked)
+            .map(stack -> mark(stack, marker)).filter(this::test).toArray(ItemStack[]::new);
+    }
+    @Override public boolean isEmpty() { return anchor.isEmpty(); }
+
+    static ItemStack mark(ItemStack stack, String marker) {
+        ItemStack copy = stack.copyWithCount(1);
+        copy.getOrCreateTag().putString(KEY, marker);
+        return copy;
+    }
+
+    static boolean unmarked(@Nullable ItemStack stack) {
+        return eligible(stack) && (!stack.hasTag() || !stack.getTag().contains(KEY));
+    }
+
+    private static boolean eligible(@Nullable ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.hasTag() && stack.getTag().contains(SettingsNbt.KEY)) return false;
         String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()));
-        return id.equals("pneumaticcraft:small_tank") || id.equals("pneumaticcraft:medium_tank")
-            || id.equals("pneumaticcraft:large_tank") || id.equals("pneumaticcraft:huge_tank");
+        return !(id.equals("pneumaticcraft:small_tank") || id.equals("pneumaticcraft:medium_tank")
+            || id.equals("pneumaticcraft:large_tank") || id.equals("pneumaticcraft:huge_tank"));
     }
 
     @Override public boolean isSimple() { return false; }
@@ -70,15 +93,15 @@ public final class PneuNativeCostBundleIngredient extends AbstractIngredient {
 
     private static final class Serializer implements IIngredientSerializer<PneuNativeCostBundleIngredient> {
         @Override public PneuNativeCostBundleIngredient parse(JsonObject json) {
-            return new PneuNativeCostBundleIngredient(Ingredient.fromJson(GsonHelper.getAsJsonObject(json, "anchor")),
+            return new PneuNativeCostBundleIngredient(Ingredient.fromJson(json.get("anchor")),
                 GsonHelper.getAsString(json, "marker"));
         }
         @Override public PneuNativeCostBundleIngredient parse(FriendlyByteBuf buffer) {
-            var anchor = com.google.gson.JsonParser.parseString(buffer.readUtf(4096)).getAsJsonObject();
+            var anchor = com.google.gson.JsonParser.parseString(buffer.readUtf(4096));
             return new PneuNativeCostBundleIngredient(Ingredient.fromJson(anchor), buffer.readUtf(128));
         }
         @Override public void write(FriendlyByteBuf buffer, PneuNativeCostBundleIngredient ingredient) {
-            buffer.writeUtf(ingredient.anchor.toJson().toString(), 4096);
+            buffer.writeUtf(ingredient.anchorWire, 4096);
             buffer.writeUtf(ingredient.marker, 128);
         }
     }

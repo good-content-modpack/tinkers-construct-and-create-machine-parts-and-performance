@@ -1,6 +1,7 @@
 package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.api.MachineSettings;
+import com.goodcontent.machineparts.integration.trackwork.TrackworkSettings;
 import com.goodcontent.machineparts.integration.trackwork.TrackworkVariant;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import edn.stratodonut.trackwork.tracks.blocks.TrackBaseBlockEntity;
@@ -27,6 +28,6 @@ public abstract class TrackworkTrackMixin implements TrackworkVariant {
     }
     @Inject(method = "read", at = @At("TAIL"))
     private void manufacturing$read(CompoundTag tag, boolean clientPacket, CallbackInfo ci) {
-        manufacturing$variant = SettingsNbt.read(tag, manufacturing$outputId());
+        manufacturing$variant = TrackworkSettings.read(tag, manufacturing$outputId());
     }
 }

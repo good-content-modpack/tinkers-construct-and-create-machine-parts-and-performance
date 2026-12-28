@@ -66,6 +66,19 @@ public final class ClockworkPartSettings {
             Map.of(gas ? "gas_transfer" : "actuator_response", rate), labels, null);
     }
 
+    /** Absent stock length is one; a saved configured blade must have valid native length. */
+    public static double assemblyLength(net.minecraft.nbt.CompoundTag tag, boolean configured) {
+        if (tag == null || !tag.contains("BladeLength")) return configured ? Double.NaN : 1.0;
+        if (!tag.contains("BladeLength", net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)) return Double.NaN;
+        double length = tag.getDouble("BladeLength");
+        return Double.isFinite(length) && length > 0 ? length : Double.NaN;
+    }
+
+    public static boolean paidBladeRating(MachineSettings rating) {
+        return rating != null && rating.numericInputs() != null && FLIGHT.equals(rating.numericInputs().function())
+            && rating.properties().keySet().equals(Set.of("actuator_response"));
+    }
+
     /** Bounded approximate response from the physical working face and drive handle. */
     public static double workingRate(double face, double handle) {
         if (!Double.isFinite(face) || !Double.isFinite(handle)) throw new IllegalArgumentException("Nonfinite native work rate");

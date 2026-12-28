@@ -17,9 +17,9 @@ class SettingsNbtTest {
 
     private static MachineSettings press(double selected, double reference) {
         var inputs = new NumericInputs("machine_parts:create/pressing",
-            Map.of("plate", Map.of(Measure.HEAD_MINING_SPEED, new NumericInputs.Stat(selected, reference))), Map.of());
+            Map.of("working_surface", Map.of(Measure.HEAD_MINING_SPEED, new NumericInputs.Stat(selected, reference))), Map.of());
         return new MachineSettings(PRESS, Map.of("work_rate", Math.max(.75, Math.min(1.5, selected / reference))),
-            Map.of("plate", "tconstruct:iron"), null, inputs);
+            Map.of("working_surface", "tconstruct:iron"), null, inputs);
     }
 
     @Test void v2ReplaysOnlySavedNumbers() {
@@ -29,11 +29,24 @@ class SettingsNbtTest {
         assertEquals(1.5, SettingsNbt.read(holder, PRESS).rate());
         assertEquals(23, holder.getInt("native"));
         var corrupted = holder.copy();
-        corrupted.getCompound(SettingsNbt.KEY).getCompound("parts").getCompound("plate")
+        corrupted.getCompound(SettingsNbt.KEY).getCompound("parts").getCompound("working_surface")
             .getCompound("HEAD_MINING_SPEED").putDouble("reference", 0);
         var before = corrupted.copy();
         assertNull(SettingsNbt.read(corrupted, PRESS));
         assertEquals(before, corrupted, "Invalid numerical inputs must remain untouched");
+    }
+
+    @Test void unusedEvidenceStillNeedsAValidNativeStatPair() {
+        var tag = new CompoundTag();
+        SettingsNbt.write(tag, press(9, 6));
+        var inputs = tag.getCompound(SettingsNbt.KEY).getCompound("parts").getCompound("working_surface");
+        var unused = new CompoundTag(); unused.putDouble("selected", 1); unused.putDouble("reference", 2);
+        inputs.put("HEAD_DURABILITY", unused);
+        assertEquals(1.5, SettingsNbt.read(tag, PRESS).rate());
+        unused.putDouble("reference", 0);
+        var before = tag.copy();
+        assertNull(SettingsNbt.read(tag, PRESS));
+        assertEquals(before, tag);
     }
 
     @Test void ratQuarryReplaysNativeIntegerTier() {

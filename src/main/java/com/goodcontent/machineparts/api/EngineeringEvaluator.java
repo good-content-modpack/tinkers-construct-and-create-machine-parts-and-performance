@@ -51,7 +51,8 @@ public final class EngineeringEvaluator {
             var part = build.components().get(role);
             if (part == null) return "missing_component:" + role;
             var material = materials.get(part.materialVariant());
-            if (material == null || !material.compatibleProcesses().contains(process)) return "incompatible_process:" + role;
+            if (material == null || !material.materialVariant().equals(part.materialVariant())
+                    || !material.compatibleProcesses().contains(process)) return "incompatible_process:" + role;
         }
         return "";
     }

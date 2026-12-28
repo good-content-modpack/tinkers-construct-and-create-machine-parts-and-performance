@@ -57,7 +57,15 @@ public final class MaterialShapedRecipe extends ShapedRecipe {
             if (previous != null && !java.util.Objects.equals(previous.sourceFunction(), transfer.sourceFunction()))
                 throw new IllegalArgumentException("Conflicting source declarations");
         }
-        if (base.getResultItem(RegistryAccess.EMPTY).hasTag()) throw new IllegalArgumentException("Output metadata requires an explicit transfer adapter");
+        var output = base.getResultItem(RegistryAccess.EMPTY);
+        if (output.hasTag()) throw new IllegalArgumentException("Output metadata requires an explicit transfer adapter");
+        if (!inheritedQualifications.isEmpty() && output.getCount() != 1)
+            throw new IllegalArgumentException("Inherited qualifications require a single output");
+        for (var move : inheritedQualifications) {
+            var transfer = slots.get(move.slot());
+            if (transfer == null || transfer.sourceFunction() == null)
+                throw new IllegalArgumentException("Inherited qualification must come from a declared subassembly");
+        }
     }
     public ShapedRecipe base() { return base; }
     public String function() { return function; }
@@ -67,8 +75,18 @@ public final class MaterialShapedRecipe extends ShapedRecipe {
     @Override public RecipeSerializer<?> getSerializer() { return ManufacturingRecipes.SHAPED.get(); }
     @Override public boolean matches(CraftingContainer inventory, Level level) { return !assemble(inventory, level.registryAccess()).isEmpty(); }
     @Override public ItemStack assemble(CraftingContainer inventory, RegistryAccess registries) {
-        Match match = findMatch(inventory);
-        if (match == null) return ItemStack.EMPTY;
+        for (int y = 0; y <= inventory.getHeight() - getHeight(); y++) {
+            for (int x = 0; x <= inventory.getWidth() - getWidth(); x++) {
+                for (boolean mirror : new boolean[]{false, true}) {
+                    if (!matchesAt(inventory, x, y, mirror)) continue;
+                    var result = assembleMatched(inventory, registries, new Match(x, y, mirror));
+                    if (!result.isEmpty()) return result;
+                }
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+    private ItemStack assembleMatched(CraftingContainer inventory, RegistryAccess registries, Match match) {
         ItemStack result = base.assemble(inventory, registries);
         if (result.isEmpty()) return ItemStack.EMPTY;
         var sources = new LinkedHashMap<Integer, TransferPlan.Source>();
@@ -105,16 +123,6 @@ public final class MaterialShapedRecipe extends ShapedRecipe {
             BuildNbt.write(result.getOrCreateTag(), provenance.apply(id.toString(), function, sources, result.getCount()));
             return result;
         } catch (IllegalArgumentException malformedOrUnsupported) { return ItemStack.EMPTY; }
-    }
-    private Match findMatch(CraftingContainer inventory) {
-        for (int y = 0; y <= inventory.getHeight() - getHeight(); y++) {
-            for (int x = 0; x <= inventory.getWidth() - getWidth(); x++) {
-                for (boolean mirror : new boolean[]{false, true}) {
-                    if (matchesAt(inventory, x, y, mirror)) return new Match(x, y, mirror);
-                }
-            }
-        }
-        return null;
     }
     private boolean matchesAt(CraftingContainer inventory, int startX, int startY, boolean mirrored) {
         for (int y = 0; y < inventory.getHeight(); y++) {

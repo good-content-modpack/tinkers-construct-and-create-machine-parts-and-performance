@@ -21,9 +21,13 @@ public final class CompressedVariant extends BlockEntityBehaviour {
     private MachineSettings settings;
     public CompressedVariant(SmartBlockEntity block) { super(block); }
     @Override public BehaviourType<?> getType() { return TYPE; }
-    public String outputId() { return ForgeRegistries.BLOCKS.getKey(blockEntity.getBlockState().getBlock()).toString(); }
+    public String outputId() { return String.valueOf(ForgeRegistries.BLOCKS.getKey(blockEntity.getBlockState().getBlock())); }
     @Override public void read(CompoundTag tag, boolean client) {
         raw = null;
+        settings = null;
+        var output = outputId();
+        String required = requiredProperty(output);
+        if (required == null) return;
         if (tag.contains(SettingsNbt.KEY)) {
             var offered = tag.get(SettingsNbt.KEY);
             try {
@@ -33,11 +37,13 @@ public final class CompressedVariant extends BlockEntityBehaviour {
                 // Never copy unbounded settings into native save, packet or drops.
             }
         }
-        settings = SettingsNbt.read(tag, outputId());
-        // A valid record for the wrong native role is still inert. Keep bounded
-        // raw data for drops, but never operate a blower/tube/engine from a foreign
-        // property or let a bracket raise its native PneumaticCraft pressure tier.
-        String required = switch (outputId()) {
+        settings = SettingsNbt.read(tag, output);
+        if (settings != null && (!settings.properties().keySet().equals(java.util.Set.of(required))
+            || settings.properties().get(required) < .75 || settings.properties().get(required) > (required.equals("pressure_envelope") ? 1 : 1.5)))
+            settings = null;
+    }
+    static String requiredProperty(String output) {
+        return switch (output) {
             case "compressedcreativity:air_blower", "compressedcreativity:industrial_air_blower" -> "airflow";
             case "compressedcreativity:rotational_compressor", "compressedcreativity:compressed_air_engine",
                  "compressedcreativity:heater" -> "conversion";
@@ -45,9 +51,6 @@ public final class CompressedVariant extends BlockEntityBehaviour {
                  "compressedcreativity:bracketed_advanced_pressure_tube" -> "pressure_envelope";
             default -> null;
         };
-        if (settings != null && (required == null || !settings.properties().keySet().equals(java.util.Set.of(required))
-            || settings.properties().get(required) < .75 || settings.properties().get(required) > (required.equals("pressure_envelope") ? 1 : 1.5)))
-            settings = null;
     }
     @Override public void write(CompoundTag tag, boolean client) {
         if (raw != null) tag.put(SettingsNbt.KEY, raw.copy());
@@ -98,7 +101,8 @@ public final class CompressedVariant extends BlockEntityBehaviour {
         return object instanceof SmartBlockEntity block ? BlockEntityBehaviour.get(block, TYPE) : null;
     }
     private static <T extends SmartBlockEntity> void attach(BlockEntityBehaviourEvent<T> event) {
-        if (get(event.getBlockEntity()) == null) event.attach(new CompressedVariant(event.getBlockEntity()));
+        if (outputIsSupported(event.getBlockEntity()) && get(event.getBlockEntity()) == null)
+            event.attach(new CompressedVariant(event.getBlockEntity()));
     }
     /** Invoked only when Compressed Creativity is loaded; no hard dependency on absent mods. */
     public static void register() {
@@ -131,6 +135,6 @@ public final class CompressedVariant extends BlockEntityBehaviour {
     }
     private static boolean outputIsSupported(net.minecraft.world.level.block.entity.BlockEntity block) {
         var id = ForgeRegistries.BLOCKS.getKey(block.getBlockState().getBlock());
-        return id != null && id.getNamespace().equals("compressedcreativity");
+        return id != null && requiredProperty(id.toString()) != null;
     }
 }

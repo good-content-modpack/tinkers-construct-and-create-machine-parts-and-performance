@@ -3,6 +3,7 @@ package com.goodcontent.machineparts.recipe;
 import com.goodcontent.machineparts.integration.boat.BoatSettings;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -20,6 +21,9 @@ public final class ChestBoatRecipe extends ShapelessRecipe {
     private ChestBoatRecipe(ShapelessRecipe base) {
         super(base.getId(), base.getGroup(), base.category(), base.getResultItem(RegistryAccess.EMPTY), base.getIngredients());
         if (getIngredients().size() != 4) throw new IllegalArgumentException("Expected boat, chest and two bindings");
+        var result = base.getResultItem(RegistryAccess.EMPTY);
+        var resultId = ForgeRegistries.ITEMS.getKey(result.getItem());
+        BoatSettings.hullForChestOutput(resultId == null ? null : resultId.toString());
     }
 
     @Override public RecipeSerializer<?> getSerializer() { return ManufacturingRecipes.CHEST_BOAT.get(); }
@@ -51,7 +55,8 @@ public final class ChestBoatRecipe extends ShapelessRecipe {
     public static final class Serializer implements RecipeSerializer<ChestBoatRecipe> {
         private final ShapelessRecipe.Serializer vanilla = new ShapelessRecipe.Serializer();
         @Override public ChestBoatRecipe fromJson(ResourceLocation id, JsonObject json) {
-            return new ChestBoatRecipe(vanilla.fromJson(id, json));
+            try { return new ChestBoatRecipe(vanilla.fromJson(id, json)); }
+            catch (IllegalArgumentException invalid) { throw new JsonParseException("Invalid chest boat recipe " + id, invalid); }
         }
         @Override public ChestBoatRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buffer) {
             return new ChestBoatRecipe(vanilla.fromNetwork(id, buffer));

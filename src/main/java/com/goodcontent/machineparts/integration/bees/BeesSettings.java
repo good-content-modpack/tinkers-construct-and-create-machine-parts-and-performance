@@ -2,7 +2,9 @@ package com.goodcontent.machineparts.integration.bees;
 
 import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
+import com.goodcontent.machineparts.persistence.BoundedNbt;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -35,8 +37,30 @@ public final class BeesSettings {
         return rate != null && Double.isFinite(rate) && rate >= .75 && rate <= 1.5 ? settings : null;
     }
 
+    public interface CachedSettings {
+        SettingsCache manufacturing$beesSettingsCache();
+    }
+
+    public static final class SettingsCache {
+        private String previousId;
+        private Tag previousRecord;
+        private MachineSettings settings;
+
+        MachineSettings resolve(CompoundTag holder, String id) {
+            Tag current = holder.get(SettingsNbt.KEY);
+            if (id.equals(previousId) && java.util.Objects.equals(current, previousRecord)) return settings;
+            previousId = id;
+            previousRecord = BoundedNbt.copyOrNull(current);
+            settings = previousRecord == null ? null : valid(holder, id);
+            return settings;
+        }
+    }
+
     public static MachineSettings read(BlockEntity be) {
-        return valid(be.getPersistentData(), id(be));
+        var output = id(be);
+        if (!supported(output)) return null;
+        var holder = be.getPersistentData();
+        return be instanceof CachedSettings cached ? cached.manufacturing$beesSettingsCache().resolve(holder, output) : valid(holder, output);
     }
 
     public static double rate(BlockEntity be) {
@@ -47,14 +71,22 @@ public final class BeesSettings {
     public static void install(BlockEntity be, ItemStack stack) {
         String id = id(be);
         if (!supported(id)) return;
-        MachineSettings baked = valid(stack.getTag(), id);
         CompoundTag data = be.getPersistentData();
-        data.remove(SettingsNbt.KEY);
-        if (baked != null) SettingsNbt.write(data, baked);
-        be.setChanged();
+        if (applyPlacedSettings(stack.getTag(), data, id)) be.setChanged();
         // Native assembly can precede BlockItem's final tag transfer. Recompute the
         // already assembled controller once, from its own logic and native energy budget.
         if (id.startsWith("complicated_bees:gyrofuge_")) BeesGyrofugeRefresh.afterInstall(be);
+    }
+
+    static boolean applyPlacedSettings(CompoundTag item, CompoundTag data, String id) {
+        boolean explicit = SettingsNbt.hasRecord(item);
+        // Vanilla already loaded any BlockEntityTag.ForgeData on this owner.
+        if (!explicit && valid(data, id) != null) return false;
+        MachineSettings baked = explicit ? valid(item, id) : null;
+        boolean removed = data.contains(SettingsNbt.KEY);
+        data.remove(SettingsNbt.KEY);
+        if (baked != null) SettingsNbt.write(data, baked);
+        return removed || baked != null;
     }
 
     public static void copy(BlockEntity be, ItemStack stack) {

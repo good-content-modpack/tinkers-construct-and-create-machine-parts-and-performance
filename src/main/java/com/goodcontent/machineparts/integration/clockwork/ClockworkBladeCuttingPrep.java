@@ -96,7 +96,7 @@ public final class ClockworkBladeCuttingPrep extends CustomRecipe {
             var holder = new CompoundTag();
             holder.put(SettingsNbt.KEY, saved.getCompound(i)); // SettingsNbt validates first and reads without mutation.
             var rating = SettingsNbt.read(holder, output);
-            if (rating == null || !rating.properties().keySet().equals(java.util.Set.of("actuator_response"))) return List.of();
+            if (!ClockworkPartSettings.paidBladeRating(rating)) return List.of();
             result.add(rating);
         }
         return List.copyOf(result);

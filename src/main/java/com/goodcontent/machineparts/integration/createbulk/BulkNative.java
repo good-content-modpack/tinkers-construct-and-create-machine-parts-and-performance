@@ -7,7 +7,6 @@ import com.simibubi.create.content.kinetics.crusher.CrushingWheelControllerBlock
 import com.simibubi.create.content.kinetics.crusher.CrushingWheelControllerBlockEntity;
 import com.simibubi.create.content.kinetics.steamEngine.PoweredShaftBlockEntity;
 import com.simibubi.create.content.logistics.depot.EjectorBlockEntity;
-import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /** Baked values only; native recipes, destinations, controllers and boiler supply are not replaced. */
@@ -17,23 +16,19 @@ public final class BulkNative {
         if (controller.getLevel() == null || !controller.getBlockState().hasProperty(CrushingWheelControllerBlock.VALID)
                 || !controller.getBlockState().getValue(CrushingWheelControllerBlock.VALID)) return nativeProgress;
         var level = controller.getLevel();
-        double rate = 1.5; int seen = 0;
-        for (var direction : Direction.values()) {
+        double rate = CrushingPair.rate(controller.getBlockState().getValue(CrushingWheelControllerBlock.FACING), direction -> {
             var pos = controller.getBlockPos().relative(direction);
-            var state = level.getBlockState(pos);
-            if (!(level.getBlockEntity(pos) instanceof CrushingWheelBlockEntity wheel)
-                    || !state.hasProperty(BlockStateProperties.AXIS)
-                    || state.getValue(BlockStateProperties.AXIS) == direction.getAxis()) continue;
+            if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof CrushingWheelBlockEntity wheel)) return null;
+            var state = wheel.getBlockState();
+            if (!state.hasProperty(BlockStateProperties.AXIS)) return null;
             var variant = KineticVariantBehaviour.get(wheel);
             var settings = variant == null ? null : variant.settings();
             double each = settings == null ? 1 : settings.properties().getOrDefault("work_rate", 1.0);
-            rate = Math.min(rate, bounded(each)); seen++;
-        }
-        // Never confer a one-wheel bonus or duplicate two-wheel bonuses on a controller.
-        // Create has already clamped native progress to [.25, 20]. Reapplying its
-        // minimum AFTER a paid sub-1x rating would erase that wheel's slower work
-        // exactly at the native floor; only retain the native maximum per tick.
-        return seen == 2 ? (float) Math.min(20, nativeProgress * rate) : nativeProgress;
+            return new CrushingPair.Wheel(state.getValue(BlockStateProperties.AXIS), wheel.getSpeed(), bounded(each));
+        });
+        // Create already clamps to [.25, 20]. Reapplying the minimum here would
+        // erase a paid sub-1x rating at the native floor.
+        return rate == 1 ? nativeProgress : (float) Math.min(20, nativeProgress * rate);
     }
     public static float launcherCharge(EjectorBlockEntity ejector, float nativeCharge) {
         var variant = KineticVariantBehaviour.get(ejector);

@@ -1,6 +1,7 @@
 package com.goodcontent.machineparts.mixin;
 
 import com.goodcontent.machineparts.integration.pneupressure.PneupressureBuild;
+import com.goodcontent.machineparts.api.NumericEvaluator;
 import me.desht.pneumaticcraft.common.block.entity.ElectrostaticCompressorBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,7 +16,7 @@ public abstract class PneupressureElectrostaticMixin {
     @ModifyArg(method = "onStruckByLightning", at = @At(value = "INVOKE", target =
         "Lme/desht/pneumaticcraft/common/block/entity/ElectrostaticCompressorBlockEntity;addAir(I)V", ordinal = 0), index = 0, require = 1)
     private int pneupressure$lightningAir(int nativeAir) {
-        return Math.max(0, (int) Math.round(nativeAir * Math.min(1,
+        return Math.max(0, (int) Math.round(nativeAir * NumericEvaluator.lightningShareRate(
             PneupressureBuild.rate((ElectrostaticCompressorBlockEntity) (Object) this, "compression_rate"))));
     }
 }

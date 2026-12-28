@@ -123,6 +123,9 @@ class ManufacturingContractsTest {
         var b = new MachineBuild(MachineBuild.VERSION, DRILL, FUNCTION, Map.of("head", part(IRON, 180), "grip", part("test:unknown", 90)));
         assertEquals("", EngineeringEvaluator.incompatibleRole(b, List.of("head"), "test:water", Map.of(IRON, material(6))));
         assertFalse(EngineeringEvaluator.incompatibleRole(b, List.of("head"), "test:acid", Map.of(IRON, material(6))).isEmpty());
+        var special = "test:iron#special";
+        assertEquals("incompatible_process:head", EngineeringEvaluator.incompatibleRole(
+            build(special), List.of("head"), "test:water", Map.of(special, material(6))));
     }
     @Test void cacheReusesAndInvalidatesWithoutWorldScan() {
         var cache = new ProfileCache<Integer>(2); var loads = new AtomicInteger();
@@ -133,6 +136,27 @@ class ManufacturingContractsTest {
         cache.resolve(build("tconstruct:steel"), "test:drill", 2, loads::incrementAndGet);
         assertEquals(2, cache.size());
         assertEquals(5, cache.resolve(build(IRON), "test:drill", 2, loads::incrementAndGet));
+    }
+    @Test void reentrantLoaderCannotPublishIntoANewerGeneration() {
+        var cache = new ProfileCache<Integer>(2);
+        var machine = build(IRON);
+        assertEquals(10, cache.resolve(machine, "test:drill", 1, () -> {
+            assertEquals(20, cache.resolve(machine, "test:drill", 2, () -> 20));
+            return 10;
+        }));
+        assertEquals(20, cache.resolve(machine, "test:drill", 2, () -> fail("New entry was discarded")));
+    }
+    @Test void reentrantInvalidationIsNotUndoneEvenIfVersionReturnsToItsOldValue() {
+        var cache = new ProfileCache<Integer>(2);
+        var machine = build(IRON);
+        assertEquals(10, cache.resolve(machine, "test:drill", 1, () -> {
+            assertEquals(20, cache.resolve(machine, "test:drill", 2, () -> 20));
+            assertEquals(11, cache.resolve(machine, "test:drill", 1, () -> 11));
+            return 10;
+        }));
+        assertEquals(11, cache.resolve(machine, "test:drill", 1, () -> fail("Reloaded entry was overwritten")));
+        assertEquals(30, cache.resolve(machine, "test:drill", 3, () -> { cache.clear(); return 30; }));
+        assertEquals(0, cache.size());
     }
     @Test void dataIsDefensivelyCopied() {
         var roles = new HashMap<String, ComponentProvenance>(); roles.put("head", part(IRON, 180));

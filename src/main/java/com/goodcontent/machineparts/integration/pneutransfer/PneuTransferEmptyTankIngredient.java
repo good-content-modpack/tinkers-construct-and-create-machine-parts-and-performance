@@ -33,21 +33,30 @@ public final class PneuTransferEmptyTankIngredient extends AbstractIngredient {
     @Override public boolean test(@Nullable ItemStack input) {
         if (input == null || input.isEmpty() || input.getItem() != item) return false;
         String output = String.valueOf(ForgeRegistries.ITEMS.getKey(item));
+        var copy = withoutOwnedSettings(input, output);
+        // Same native share-tag/capability equality as Forge StrictNBTIngredient; full tanks stay excluded.
+        return copy != null && new ItemStack(item).areShareTagsEqual(copy);
+    }
+
+    static ItemStack withoutOwnedSettings(ItemStack input, String output) {
         var copy = input.copy();
         var tag = copy.getTag();
-        if (tag != null) {
-            if (tag.contains(SettingsNbt.KEY) && !PneuTransferSettings.valid(SettingsNbt.read(tag, output), output)) return false;
+        if (tag == null) return copy;
+        boolean stripped = false;
+        if (tag.contains(SettingsNbt.KEY)) {
+            if (!PneuTransferSettings.valid(SettingsNbt.read(tag, output), output)) return null;
             tag.remove(SettingsNbt.KEY);
-            var nativeTag = copy.getTagElement("BlockEntityTag");
-            if (nativeTag != null) {
-                if (nativeTag.contains(SettingsNbt.KEY) && !PneuTransferSettings.valid(SettingsNbt.read(nativeTag, output), output)) return false;
-                nativeTag.remove(SettingsNbt.KEY);
-                if (nativeTag.isEmpty()) tag.remove("BlockEntityTag");
-            }
-            if (tag.isEmpty()) copy.setTag(null);
+            stripped = true;
         }
-        // Same native share-tag/capability equality as Forge StrictNBTIngredient; full tanks stay excluded.
-        return new ItemStack(item).areShareTagsEqual(copy);
+        var nativeTag = copy.getTagElement("BlockEntityTag");
+        if (nativeTag != null && nativeTag.contains(SettingsNbt.KEY)) {
+            if (!PneuTransferSettings.valid(SettingsNbt.read(nativeTag, output), output)) return null;
+            nativeTag.remove(SettingsNbt.KEY);
+            if (nativeTag.isEmpty()) tag.remove("BlockEntityTag");
+            stripped = true;
+        }
+        if (stripped && tag.isEmpty()) copy.setTag(null);
+        return copy;
     }
     @Override public boolean isSimple() { return false; }
     @Override public IIngredientSerializer<? extends Ingredient> getSerializer() { return SERIALIZER; }

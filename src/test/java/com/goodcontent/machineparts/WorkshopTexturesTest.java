@@ -24,6 +24,20 @@ class WorkshopTexturesTest {
         }
     }
 
+    @Test void indexedGraySourceIsTintedWithoutLosingTransparency() throws Exception {
+        byte[] levels = {0, (byte) 128};
+        var palette = new java.awt.image.IndexColorModel(1, 2, levels, levels, levels, 0);
+        var indexed = new BufferedImage(2, 1, BufferedImage.TYPE_BYTE_BINARY, palette);
+        indexed.getRaster().setSample(1, 0, 0, 1);
+        var source = dir.resolve("indexed.png");
+        assertTrue(ImageIO.write(indexed, "png", source.toFile()));
+        var manifest = Files.writeString(dir.resolve("workshop_textures.json"), "{\"test\": {\"indexed\": \"brass\"}}");
+        var images = WorkshopTextures.loadOverrides(manifest, id -> source);
+        var tinted = ImageIO.read(new ByteArrayInputStream(images.get(new ResourceLocation("test", "textures/indexed.png"))));
+        assertEquals(0, tinted.getRGB(0, 0) >>> 24);
+        assertEquals(WorkshopTextures.tint(0xff808080, "brass"), tinted.getRGB(1, 0));
+    }
+
     @Test void badGroupsAndAssetsDoNotHideValidTextureOrItsMetadata() throws Exception {
         var config = Files.writeString(dir.resolve("workshop_textures.json"), """
             {"bad_group":[], "test":{"bad_tint":{}, "../escape":"brass", "corrupt":"brass", "good":"brass", "missing":"brass"}}

@@ -116,6 +116,18 @@ def recipe_outputs(value):
         if isinstance(item, str): result.append(item)
     return result
 
+def collect_recipe_outputs(jar, recipes):
+    for name in jar.namelist():
+        pieces = name.split('/')
+        if len(pieces) < 4 or pieces[0] != 'data' or not pieces[1] or pieces[2] != 'recipes' or not name.endswith('.json'):
+            continue
+        data = json.loads(jar.read(name))
+        recipe_id = pieces[1] + ':' + '/'.join(pieces[3:])[:-5]
+        for field in ['result', 'results', 'output', 'outputs']:
+            for item in recipe_outputs(data.get(field)):
+                recipes.setdefault(item, set()).add(recipe_id)
+
+
 def generate(pack, cache):
     archives, sources, recipes = {}, {}, {}
     for ns in sorted({g[0] for g in GROUPS}):
@@ -129,13 +141,7 @@ def generate(pack, cache):
                 raise ValueError('Cached artifact does not match Packwiz pin: ' + str(path))
         with ZipFile(path) as jar:
             names = set(jar.namelist()); archives[ns] = names
-            for name in names:
-                if not name.startswith('data/') or '/recipes/' not in name or not name.endswith('.json'): continue
-                data = json.loads(jar.read(name))
-                for field in ['result', 'results', 'output', 'outputs']:
-                    for item in recipe_outputs(data.get(field)):
-                        pieces = name.split('/'); recipe_id = pieces[1] + ':' + '/'.join(pieces[3:])[:-5]
-                        recipes.setdefault(item, set()).add(recipe_id)
+            collect_recipe_outputs(jar, recipes)
         sources[ns] = {'artifact':path.name, 'sha256':hashlib.sha256(path.read_bytes()).hexdigest(), 'evidence':'archive_assets_and_base_recipes_only'}
     entries = []
     for ns, family, ids, role, parts, effects, milestone, disposition in GROUPS:

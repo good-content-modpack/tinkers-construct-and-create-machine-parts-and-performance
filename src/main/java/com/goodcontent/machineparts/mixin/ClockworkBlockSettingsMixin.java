@@ -24,16 +24,22 @@ public abstract class ClockworkBlockSettingsMixin implements ClockworkSettingsSt
     @Override public CompoundTag manufacturing$settingsTag() { return manufacturing$clockworkRaw; }
     @Override public void manufacturing$install(CompoundTag tag) {
         if (!manufacturing$clockworkBlock()) return;
+        var old = manufacturing$clockworkRaw;
+        manufacturing$restore(tag);
+        var self = (BlockEntity) (Object) this;
+        var level = self.getLevel();
+        if (level != null && !level.isClientSide && !java.util.Objects.equals(old, manufacturing$clockworkRaw)) self.setChanged();
+    }
+    @Unique private void manufacturing$restore(CompoundTag tag) {
         var offered = tag == null ? null : tag.get(SettingsNbt.KEY);
         manufacturing$clockworkRaw = offered instanceof CompoundTag
             ? (CompoundTag) BoundedNbt.copyOrNull(offered) : null;
         manufacturing$clockworkSettings = manufacturing$clockworkRaw == null ? null
             : SettingsNbt.read(tag, ClockworkSettingsStore.output((BlockEntity) (Object) this));
-        ((BlockEntity) (Object) this).setChanged();
     }
     @Inject(method = "load", at = @At("TAIL"))
     private void manufacturing$clockworkLoad(CompoundTag tag, CallbackInfo ci) {
-        if (manufacturing$clockworkBlock()) manufacturing$install(tag);
+        if (manufacturing$clockworkBlock()) manufacturing$restore(tag);
     }
     @Inject(method = "saveAdditional", at = @At("TAIL"))
     private void manufacturing$clockworkSave(CompoundTag tag, CallbackInfo ci) {

@@ -32,6 +32,20 @@ class NumericEvaluatorPneupressureTest {
         assertEquals(values, SettingsNbt.read(holder, OUTPUT).properties());
     }
 
+    @Test void fastLightningPartsReplayAtNativeShareWithoutChangingFluxCompression() {
+        var numeric = new NumericInputs(FUNCTION, Map.of(
+            "body", Map.of(Measure.HEAD_MINING_SPEED, new NumericInputs.Stat(8, 6),
+                Measure.HEAD_DURABILITY, new NumericInputs.Stat(250, 250)),
+            "handle", Map.of(Measure.HANDLE_MINING_SPEED, new NumericInputs.Stat(.2, 0))),
+            Map.of("rotor", Map.of("rotation_rate", 1.2)));
+        var lightning = NumericEvaluator.evaluate(OUTPUT, numeric, null);
+        assertEquals(1.0, lightning.get("compression_rate"));
+        assertTrue(NumericEvaluator.evaluate("pneumaticcraft:flux_compressor", numeric, null).get("compression_rate") > 1.0);
+        var holder = new CompoundTag();
+        SettingsNbt.write(holder, new MachineSettings(OUTPUT, lightning, Map.of(), null, numeric));
+        assertEquals(lightning, SettingsNbt.read(holder, OUTPUT).properties());
+    }
+
     @Test void ratedRotorUsesNativeThreePartFormulaThroughV2Save() {
         var numeric = inputs(Map.of("rotation_rate", 1.2));
         var values = NumericEvaluator.evaluate(OUTPUT, numeric, null);

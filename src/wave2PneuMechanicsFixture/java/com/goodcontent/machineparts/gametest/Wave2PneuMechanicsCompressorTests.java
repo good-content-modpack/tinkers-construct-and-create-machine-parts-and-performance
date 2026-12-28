@@ -228,6 +228,20 @@ public final class Wave2PneuMechanicsCompressorTests {
         helper.assertTrue(air(source) == 2000 && air(recipient) == Math.round(2000 * slowerRate),
             "Slimewood grid member failed to receive bounded native-rated lightning share: iron="
                 + air(source) + " slimewood=" + air(recipient));
+        var fastNumeric = new NumericInputs(PneupressureSettings.COMPRESSION,
+            Map.of("body", Map.of(Measure.HEAD_MINING_SPEED, new NumericInputs.Stat(8, 6),
+                                  Measure.HEAD_DURABILITY, new NumericInputs.Stat(250, 250)),
+                   "handle", Map.of(Measure.HANDLE_MINING_SPEED, new NumericInputs.Stat(.2, 0))),
+            Map.of("rotor", Map.of("rotation_rate", 1.2)));
+        String electrostatic = "pneumaticcraft:electrostatic_compressor";
+        var fast = new MachineSettings(electrostatic, NumericEvaluator.evaluate(electrostatic, fastNumeric, null), Map.of(), null, fastNumeric);
+        var fastTag = new CompoundTag(); SettingsNbt.write(fastTag, fast);
+        ((PneupressureBuild) source).pneupressure$install(fastTag.get(SettingsNbt.KEY));
+        helper.assertTrue(PneupressureBuild.rate(source, "compression_rate") == 1.0,
+            "Above-baseline parts advertised more than the native lightning share");
+        var before = air(source);
+        strike.invoke(source, source, 100);
+        helper.assertTrue(air(source) - before == 2000, "Above-baseline parts exceeded or lost the native share");
         helper.succeed();
     }
 }

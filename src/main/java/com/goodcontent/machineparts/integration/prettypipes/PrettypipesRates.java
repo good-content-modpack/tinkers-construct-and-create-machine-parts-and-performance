@@ -2,6 +2,7 @@ package com.goodcontent.machineparts.integration.prettypipes;
 
 import com.goodcontent.machineparts.api.MachineSettings;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -45,8 +46,10 @@ public final class PrettypipesRates {
         return (float) (nativeBonus * rate);
     }
 
+    public static double extractionRate(ItemStack stack) { return extractionRate(module(stack)); }
+
     public static int extractionInterval(ItemStack stack, int nativeInterval) {
-        return ratedExtractionInterval(nativeInterval, extractionRate(module(stack)));
+        return ratedExtractionInterval(nativeInterval, extractionRate(stack));
     }
 
     public static int extractionLimit(ItemStack stack, int nativeLimit) {
@@ -57,9 +60,25 @@ public final class PrettypipesRates {
         return ratedSpeedBonus(nativeBonus, speedRate(module(stack)));
     }
 
+    public static MachineSettings readPressurizer(CompoundTag tag) {
+        var settings = SettingsNbt.read(tag, "prettypipes:pressurizer");
+        return validPressurizer(settings) ? settings : null;
+    }
+
+    public static boolean installPressurizer(PrettypipesPressurizerSettings target, CompoundTag itemTag) {
+        var settings = readPressurizer(itemTag);
+        if (settings == null) return false; // Leave the already-loaded block snapshot in place.
+        target.betterManufacturing$setSettings(settings);
+        return true;
+    }
+
+    private static boolean validPressurizer(MachineSettings settings) {
+        return settings != null && settings.output().equals("prettypipes:pressurizer")
+            && settings.properties().keySet().equals(java.util.Set.of("pressurizer_rate"))
+            && boundedRate(settings.properties().get("pressurizer_rate"));
+    }
+
     public static double pressurizerRate(MachineSettings settings) {
-        if (settings == null || !settings.output().equals("prettypipes:pressurizer")) return 1;
-        double value = settings.properties().getOrDefault("pressurizer_rate", Double.NaN);
-        return Double.isFinite(value) && value >= .75 && value <= 1.5 ? value : 1;
+        return validPressurizer(settings) ? settings.properties().get("pressurizer_rate") : 1;
     }
 }

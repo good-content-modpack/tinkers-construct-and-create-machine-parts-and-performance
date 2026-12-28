@@ -26,13 +26,12 @@ public abstract class PowergridWindingPlacementMixin {
 
     @Inject(method = "useOn", at = @At("HEAD"), remap = true)
     private void manufacturing$capture(UseOnContext context, CallbackInfoReturnable<InteractionResult> ci) {
+        manufacturing$placement.remove();
+        if (context.getLevel().isClientSide) return;
         var stack = context.getItemInHand();
         var player = context.getPlayer();
-        ItemStack[] inventory = null;
-        if (player != null && !player.getAbilities().instabuild) {
-            var contents = player.getInventory(); inventory = new ItemStack[contents.getContainerSize()];
-            for (int i = 0; i < inventory.length; i++) inventory[i] = contents.getItem(i).copy();
-        }
+        if (stack.isEmpty() || player != null && player.isShiftKeyDown()) return;
+        var original = context.getLevel().getBlockState(context.getClickedPos());
         // Power Grid 0.6 owns Connection and clears only that compound on reset.
         var tag = stack.getTagElement("Connection");
         BlockPos first = null;
@@ -40,7 +39,17 @@ public abstract class PowergridWindingPlacementMixin {
             var coords = tag.getIntArray("Position");
             if (coords.length == 3) first = new BlockPos(coords[0], coords[1], coords[2]);
         }
-        manufacturing$placement.set(new Placement(context.getClickedPos(), context.getLevel().getBlockState(context.getClickedPos()),
+        if (!isWinding(original) && (first == null || !original.is(com.simibubi.create.AllBlocks.SHAFT.get()))) return;
+        ItemStack[] inventory = null;
+        if (player != null && !player.getAbilities().instabuild) {
+            var contents = player.getInventory();
+            inventory = new ItemStack[contents.getContainerSize()];
+            for (int i = 0; i < inventory.length; i++) {
+                var offered = contents.getItem(i);
+                inventory[i] = !offered.isEmpty() && offered.is(stack.getItem()) ? offered.copy() : ItemStack.EMPTY;
+            }
+        }
+        manufacturing$placement.set(new Placement(context.getClickedPos(), original,
             context.getClickedFace(), stack.copy(), inventory, first));
     }
 
@@ -54,8 +63,9 @@ public abstract class PowergridWindingPlacementMixin {
         if (original == null) return;
         if (original.toString().equals("powergrid:winding")) {
             BlockPos added = before.clicked().relative(before.side());
-            if (isWinding(level.getBlockState(added))) PowergridRatings.installWinding(level.getBlockEntity(added),
-                before.held());
+            var consumed = manufacturing$paidCoils(before, context.getPlayer(), 1);
+            if (!consumed.isEmpty() && isWinding(level.getBlockState(added)))
+                PowergridRatings.installWinding(level.getBlockEntity(added), consumed.get(0));
             return;
         }
         if (!original.toString().equals("create:shaft") || before.first() == null) return;
@@ -64,23 +74,32 @@ public abstract class PowergridWindingPlacementMixin {
         int delta = org.patryk3211.powergrid.kinetics.generator.winding.WindingItem.getPlacementDelta(before.clicked(), first);
         int size = Math.abs(delta) + 1;
         BlockPos start = delta > 0 ? first : before.clicked();
-        var consumedCoils = new ArrayList<ItemStack>(size);
-        Player player = context.getPlayer();
-        if (player != null && before.inventory() != null) {
-            var contents = player.getInventory();
-            for (int i = 0; i < before.inventory().length && consumedCoils.size() < size; i++) {
-                ItemStack old = before.inventory()[i], now = contents.getItem(i);
-                if (old.isEmpty() || old.getItem() != before.held().getItem()) continue;
-                int used = Math.max(0, old.getCount() - (now.getItem() == old.getItem() ? now.getCount() : 0));
-                for (int j = 0; j < used && consumedCoils.size() < size; j++) consumedCoils.add(old);
-            }
-        }
-        // Creative/dispenser contexts consume the held stack directly; vanilla inventory removal above is untouched.
-        while (consumedCoils.size() < size) consumedCoils.add(before.held());
-        for (int i = 0; i < size; i++) {
+        var consumedCoils = manufacturing$paidCoils(before, context.getPlayer(), size);
+        for (int i = 0; i < consumedCoils.size(); i++) {
             BlockPos part = start.relative(axis, i);
             if (isWinding(level.getBlockState(part))) PowergridRatings.installWinding(level.getBlockEntity(part), consumedCoils.get(i));
         }
+    }
+    @Unique private static java.util.List<ItemStack> manufacturing$paidCoils(Placement before, Player player, int size) {
+        if (player == null || player.getAbilities().instabuild) return java.util.Collections.nCopies(size, before.held());
+        if (before.inventory() == null) return java.util.List.of();
+        var contents = player.getInventory();
+        long netDebit = 0;
+        var coil = before.held().getItem();
+        for (int i = 0; i < before.inventory().length; i++) {
+            ItemStack old = before.inventory()[i], now = contents.getItem(i);
+            if (!old.isEmpty() && old.getItem() == coil) netDebit += old.getCount();
+            if (!now.isEmpty() && now.getItem() == coil) netDebit -= now.getCount();
+        }
+        int paid = (int)Math.max(0, Math.min(size, netDebit));
+        var consumed = new ArrayList<ItemStack>(paid);
+        for (int i = 0; i < before.inventory().length && consumed.size() < paid; i++) {
+            ItemStack old = before.inventory()[i], now = contents.getItem(i);
+            if (old.isEmpty() || old.getItem() != coil) continue;
+            int used = Math.max(0, old.getCount() - (now.getItem() == coil ? now.getCount() : 0));
+            for (int j = 0; j < used && consumed.size() < paid; j++) consumed.add(old);
+        }
+        return consumed;
     }
     @Unique private static boolean isWinding(BlockState state) {
         var id = ForgeRegistries.BLOCKS.getKey(state.getBlock());

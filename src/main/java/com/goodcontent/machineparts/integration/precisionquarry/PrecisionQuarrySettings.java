@@ -72,7 +72,7 @@ public final class PrecisionQuarrySettings {
         return settings;
     }
     public static void installBlock(Level level, BlockPos pos, ItemStack stack) {
-        if (level.isClientSide || stack.isEmpty()) return;
+        if (level.isClientSide || stack.isEmpty() || !SettingsNbt.hasRecord(stack.getTag())) return;
         var id = ForgeRegistries.ITEMS.getKey(stack.getItem());
         if (id == null || !(id.toString().equals("ae2:inscriber") || id.toString().equals("rats:rat_quarry"))) return;
         var block = level.getBlockEntity(pos);

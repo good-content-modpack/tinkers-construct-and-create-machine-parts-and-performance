@@ -26,7 +26,9 @@ public final class MaterialShapelessRecipe extends ShapelessRecipe {
         super(base.getId(), base.getGroup(), base.category(), base.getResultItem(RegistryAccess.EMPTY).copy(), base.getIngredients());
         this.base = base; this.function = Identifiers.id(function); this.bindings = List.copyOf(bindings); this.qualifications = Set.copyOf(qualifications);
         int count = base.getIngredients().size();
-        if (count < 1 || count > 9 || base.getResultItem(RegistryAccess.EMPTY).hasTag()) throw new IllegalArgumentException("Unsupported shapeless result/ingredients");
+        var output = base.getResultItem(RegistryAccess.EMPTY);
+        if (count < 1 || count > 9 || output.isEmpty() || output.getCount() > 64 || output.hasTag())
+            throw new IllegalArgumentException("Unsupported shapeless result/ingredients");
         if (bindings.isEmpty() || bindings.size() > count) throw new IllegalArgumentException("Invalid binding count");
         for (var binding : bindings) if (binding.ingredient() >= count) throw new IllegalArgumentException("Missing transfer ingredient");
         this.plan = new TransferPlan(bindings.stream().map(binding -> new TransferPlan.Move(binding.ingredient(), "part", binding.role())).toList(), List.of(), qualifications);
@@ -52,11 +54,13 @@ public final class MaterialShapelessRecipe extends ShapelessRecipe {
         if (!possible(edges, -1, -1)) return ItemStack.EMPTY;
         try {
             var sources = new LinkedHashMap<Integer, TransferPlan.Source>();
+            var decoded = new ComponentProvenance[n];
             for (var binding : bindings) {
                 ComponentProvenance selected = null;
                 for (int slot = 0; slot < n; slot++) {
                     if (!edges[binding.ingredient()][slot] || !possible(edges, binding.ingredient(), slot)) continue;
-                    var part = NativeParts.read(stacks.get(slot));
+                    var part = decoded[slot];
+                    if (part == null) decoded[slot] = part = NativeParts.read(stacks.get(slot));
                     if (selected != null && !selected.equals(part)) return ItemStack.EMPTY;
                     selected = part;
                 }

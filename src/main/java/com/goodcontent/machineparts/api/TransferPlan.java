@@ -25,6 +25,10 @@ public record TransferPlan(List<Move> moves, List<QualificationMove> qualificati
         if (moves.isEmpty() || moves.size() > MachineBuild.MAX_ROLES || qualificationMoves.size() > MachineBuild.MAX_QUALIFICATIONS
                 || issuedQualifications.size() > MachineBuild.MAX_QUALIFICATIONS) throw new IllegalArgumentException("Invalid transfer size");
         issuedQualifications.forEach(Identifiers::id);
+        var resultQualifications = new HashSet<>(issuedQualifications);
+        qualificationMoves.forEach(move -> resultQualifications.add(move.qualification()));
+        if (resultQualifications.size() > MachineBuild.MAX_QUALIFICATIONS)
+            throw new IllegalArgumentException("Too many distinct output qualifications");
         var sources = new HashSet<String>(); var destinations = new HashSet<String>();
         for (Move move : moves) {
             if (!sources.add(move.slot() + ":" + move.sourceRole()) || !destinations.add(move.destinationRole()))

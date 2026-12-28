@@ -14,6 +14,16 @@ import java.util.Set;
 public final class PrettyPipesSettings {
     private PrettyPipesSettings() {}
 
+    public static String predecessor(String output) {
+        return switch (output) {
+            case "prettypipes:medium_extraction_module" -> "prettypipes:low_extraction_module";
+            case "prettypipes:high_extraction_module" -> "prettypipes:medium_extraction_module";
+            case "prettypipes:medium_speed_module" -> "prettypipes:low_speed_module";
+            case "prettypipes:high_speed_module" -> "prettypipes:medium_speed_module";
+            default -> null;
+        };
+    }
+
     public static MachineSettings bake(String output, String function, Map<String, ItemStack> inputs) {
         String trait;
         String partId;

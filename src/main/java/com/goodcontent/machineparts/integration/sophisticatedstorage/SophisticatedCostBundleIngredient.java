@@ -2,6 +2,7 @@ package com.goodcontent.machineparts.integration.sophisticatedstorage;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
@@ -24,6 +25,7 @@ public final class SophisticatedCostBundleIngredient extends AbstractIngredient 
     );
     private final Ingredient anchor;
     private final String marker;
+    private final String wireAnchor;
 
     public SophisticatedCostBundleIngredient(Ingredient anchor, String marker) {
         super(anchor.getItems().length == 0 ? java.util.stream.Stream.empty()
@@ -31,6 +33,7 @@ public final class SophisticatedCostBundleIngredient extends AbstractIngredient 
         if (anchor.isEmpty()) throw new IllegalArgumentException("Empty Sophisticated cost anchor");
         this.anchor = anchor;
         this.marker = requireMarker(marker);
+        this.wireAnchor = boundedJson(anchor.toJson(), 4096, "anchor");
     }
 
     public static String requireMarker(String marker) {
@@ -55,17 +58,24 @@ public final class SophisticatedCostBundleIngredient extends AbstractIngredient 
         return json;
     }
 
+    static String boundedJson(JsonElement value, int limit, String description) {
+        String encoded = value.toString();
+        if (encoded.length() > limit || encoded.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > limit * 3)
+            throw new JsonParseException("Sophisticated " + description + " exceeds its " + limit + "-character wire limit");
+        return encoded;
+    }
+
     private static final class Serializer implements IIngredientSerializer<SophisticatedCostBundleIngredient> {
         @Override public SophisticatedCostBundleIngredient parse(JsonObject json) {
-            return new SophisticatedCostBundleIngredient(Ingredient.fromJson(GsonHelper.getAsJsonObject(json, "anchor")),
+            return new SophisticatedCostBundleIngredient(Ingredient.fromJson(json.get("anchor")),
                 GsonHelper.getAsString(json, "marker"));
         }
         @Override public SophisticatedCostBundleIngredient parse(FriendlyByteBuf buffer) {
-            var anchor = com.google.gson.JsonParser.parseString(buffer.readUtf(4096)).getAsJsonObject();
+            var anchor = com.google.gson.JsonParser.parseString(buffer.readUtf(4096));
             return new SophisticatedCostBundleIngredient(Ingredient.fromJson(anchor), buffer.readUtf(128));
         }
         @Override public void write(FriendlyByteBuf buffer, SophisticatedCostBundleIngredient ingredient) {
-            buffer.writeUtf(ingredient.anchor.toJson().toString(), 4096);
+            buffer.writeUtf(ingredient.wireAnchor, 4096);
             buffer.writeUtf(ingredient.marker, 128);
         }
     }
