@@ -464,6 +464,11 @@ dependencies {
     if (clientFixtureEnabled) runtimeOnly(fg.deobf("curse.maven:emi-580555:8081375"))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+    // Layout and fill-plan tests load Create and EMI types directly, even in the core profile.
+    createDependencies.forEach { testImplementation(fg.deobf(it)) }
+    testImplementation(fg.deobf("curse.maven:emi-580555:8081375"))
+    testRuntimeOnly(fg.deobf("local:compressedcreativity:1.20.1-0.2.0-all"))
+    testRuntimeOnly(fg.deobf("local:pneumaticcraft-repressurized:6.0.23+mc1.20.1"))
 }
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 tasks.named<JavaCompile>("compileJava") {
