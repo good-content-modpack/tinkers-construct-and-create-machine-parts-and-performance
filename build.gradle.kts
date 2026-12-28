@@ -149,16 +149,21 @@ val spiceOwnerClasses = spiceOwner.resolve("build/classes/java/main")
 val waterOwnerClasses = waterOwner.resolve("build/classes/java/main")
 val physiologyOwnerClasses = providers.gradleProperty("physiologyCompileClasses").map { file(it) }
     .getOrElse(file("../diet-nutrition-and-metabolism/build/classes/java/main"))
+// Nested Gradle launches do not inherit -I or -P. Both API owners verify the KC bytes.
+val ownerFlags = listOf("./gradlew", "--offline", "--no-daemon", "--max-workers=2",
+    "-Pkotlin.compiler.execution.strategy=in-process") +
+    (System.getenv("GC_PT_GRADLE_INIT")?.let { listOf("-I", it) } ?: emptyList())
+val ownerKaleidoscope = providers.gradleProperty("kaleidoscopeJar").map { "-PkaleidoscopeJar=${file(it).absolutePath}" }
 val compileSpiceApiOwner by tasks.registering(Exec::class) {
     workingDir(spiceOwner)
-    commandLine("./gradlew", "--offline", "--no-daemon", "--max-workers=2", "compileJava")
+    commandLine(ownerFlags + listOf(ownerKaleidoscope.get(), "compileJava"))
 }
 val compileWaterApiOwner by tasks.registering(Exec::class) {
     dependsOn(compileSpiceApiOwner)
     workingDir(waterOwner)
-    commandLine("./gradlew", "--offline", "--no-daemon", "--max-workers=2",
+    commandLine(ownerFlags + listOf(ownerKaleidoscope.get(),
         "-PtypedSpiceCompileClasses=${spiceOwnerClasses.absolutePath}",
-        "-PphysiologyCompileClasses=${physiologyOwnerClasses.absolutePath}", "compileJava")
+        "-PphysiologyCompileClasses=${physiologyOwnerClasses.absolutePath}", "compileJava"))
     doFirst {
         check(spiceOwnerClasses.resolve("com/goodcontent/spicesandseasoning/api/event/NativePlacedServingEvent.class").isFile) {
             "Spice owner compilation did not produce its native serving API: $spiceOwnerClasses"
@@ -172,9 +177,9 @@ val compileWaterApiOwner by tasks.registering(Exec::class) {
 val compileIndustrialHeatOwner by tasks.registering(Exec::class) {
     dependsOn(compileWaterApiOwner)
     workingDir(file("../create-heat-pipes-and-coolant-loops"))
-    commandLine("./gradlew", "--offline", "--no-daemon", "--max-workers=2",
+    commandLine(ownerFlags + listOf(
         "-PtypedWaterCompileClasses=${waterOwnerClasses.absolutePath}",
-        "-PtypedSpiceCompileClasses=${spiceOwnerClasses.absolutePath}", "compileKotlin", "compileJava", "processResources")
+        "-PtypedSpiceCompileClasses=${spiceOwnerClasses.absolutePath}", "compileKotlin", "compileJava", "processResources"))
     doFirst {
         val water = "com/goodcontent/watercollection/api/NativeDrinkProducedEvent.class"
         val spice = listOf("api/event/NativePlacedAgeEvent.class", "seasoning/KaleidoscopePlacedFood.class")
@@ -185,7 +190,7 @@ val compileIndustrialHeatOwner by tasks.registering(Exec::class) {
 }
 val compileRailBeetleOwner by tasks.registering(Exec::class) {
     workingDir(file("../rail-beetle-automatic-track-layer"))
-    commandLine("./gradlew", "--offline", "--no-daemon", "--max-workers=2", "compileJava", "processResources")
+    commandLine(ownerFlags + listOf("compileJava", "processResources"))
 }
 val compileHazardsOwner by tasks.registering(Exec::class) {
     workingDir(file("../better-chemlib-hazards"))
