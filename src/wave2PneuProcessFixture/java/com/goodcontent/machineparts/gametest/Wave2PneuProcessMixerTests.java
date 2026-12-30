@@ -48,7 +48,7 @@ public final class Wave2PneuProcessMixerTests {
         helper.assertTrue(found instanceof PartVariantRecipe, "PNCR mixer did not consume a configured plate");
         var recipe = (PartVariantRecipe) found;
         var grid = grid();
-        for (int slot : new int[]{1, 4, 5, 6, 7, 8}) {
+        for (int slot : new int[]{0, 1, 4, 5, 6, 7, 8}) {
             var options = recipe.getIngredients().get(slot).getItems();
             helper.assertTrue(options.length > 0, "Native PNCR ingredient unavailable at " + slot);
             grid.setItem(slot, options[0].copy());

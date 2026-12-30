@@ -3,6 +3,11 @@ package com.goodcontent.machineparts.gametest;
 import com.goodcontent.machineparts.ManufacturingMod;
 import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.goodcontent.machineparts.recipe.PartVariantRecipe;
+import com.goodcontent.machineparts.integration.createbulk.MechanicalPartVariantRecipe;
+import com.simibubi.create.content.kinetics.crafter.MechanicalCraftingInventory;
+import com.simibubi.create.content.kinetics.crafter.RecipeGridHandler;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.content.fluids.transfer.FillingRecipe;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
@@ -58,15 +63,26 @@ public final class Wave2PneuProcessMeshTests {
     }
 
     private static ItemStack frame(GameTestHelper helper, String material) {
-        var recipe = recipe(helper, EMPTY);
-        var grid = grid();
-        for (int i : new int[]{0, 1, 2, 3, 5, 6, 8}) {
+        var found = helper.getLevel().getRecipeManager().byKey(EMPTY).orElseThrow();
+        helper.assertTrue(found instanceof MechanicalPartVariantRecipe, "Frame lost its fitted mechanical recipe");
+        var recipe = (MechanicalPartVariantRecipe) found;
+        var entries = new ListTag();
+        for (int i = 0; i < 12; i++) {
+            var entry = new CompoundTag();
+            entry.putInt("x", i % 3); entry.putInt("y", 3 - i / 3);
+            entry.put("item", ItemStack.EMPTY.serializeNBT()); entries.add(entry);
+        }
+        var encoded = new CompoundTag(); encoded.put("Grid", entries);
+        var grouped = RecipeGridHandler.GroupedItems.read(encoded); grouped.calcStats();
+        var grid = new MechanicalCraftingInventory(grouped);
+        helper.assertTrue(grid.getWidth() == 3 && grid.getHeight() == 4, "Expected full mechanical frame footprint");
+        for (int i : new int[]{0, 1, 2, 3, 5, 6, 7, 8}) {
             var available = recipe.getIngredients().get(i).getItems();
             helper.assertTrue(available.length > 0, "Required native CC ingredient unavailable in effective pack: " + i);
             grid.setItem(i, available[0].copy());
         }
-        grid.setItem(4, part("tool_handle", material));
-        grid.setItem(7, part("broad_blade", material));
+        grid.setItem(9, part("tool_handle", material));
+        grid.setItem(10, part("broad_blade", material));
         helper.assertTrue(recipe.matches(grid, helper.getLevel()), "Native mesh-frame shape/material rejected: " + material);
         var output = recipe.assemble(grid, helper.getLevel().registryAccess());
         helper.assertTrue(!output.isEmpty() && output.getCount() == 1, "Native mesh-frame yield changed");

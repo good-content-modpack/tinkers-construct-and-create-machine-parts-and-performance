@@ -47,7 +47,8 @@ public final class Wave2PneuMechanicsLiquidUpgradeTests {
         var root = recipes.byKey(new ResourceLocation("pneumaticcraft:liquid_compressor")).orElseThrow();
         helper.assertTrue(root instanceof PartVariantRecipe, "Loaded liquid compressor lost the BM part recipe");
         var base = (PartVariantRecipe) root;
-        helper.assertTrue(base.getWidth() == 3 && base.getHeight() == 2, "Native liquid compressor footprint changed");
+        helper.assertTrue(base.getWidth() == 3 && base.getHeight() == 3
+            && !base.getIngredients().get(6).isEmpty() && !base.getIngredients().get(7).isEmpty(), "Native liquid compressor footprint changed");
         var input = grid();
         int paid = 0;
         for (int i = 0; i < base.getIngredients().size(); i++) {

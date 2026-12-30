@@ -6,9 +6,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.core.BlockPos;
-import me.desht.pneumaticcraft.common.block.entity.PressureChamberValveBlockEntity;
-import me.desht.pneumaticcraft.common.block.IBlockPressureChamber;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Set;
@@ -73,25 +70,5 @@ public interface PneupressureBuild {
         if (settings == null) return 1;
         double value = settings.properties().getOrDefault(property, 1.0);
         return Double.isFinite(value) && value >= .75 && value <= 1.5 ? value : 1;
-    }
-
-    /** The weakest wall, pane or valve limits the chamber; native formed geometry remains authoritative. */
-    static float pressureEnvelope(BlockEntity owner, float previous) {
-        float limit = (float) Math.min(1, rate(owner, "pressure_envelope"));
-        var level = owner.getLevel();
-        if (!(owner instanceof PressureChamberValveBlockEntity valve) || level == null) return limit;
-        int size = valve.multiBlockSize;
-        if (size < 3 || size > 5) return limit;
-        int minX = valve.multiBlockX, minY = valve.multiBlockY, minZ = valve.multiBlockZ;
-        var pos = new BlockPos.MutableBlockPos();
-        boolean complete = true;
-        for (int x = 0; x < size; x++) for (int y = 0; y < size; y++) for (int z = 0; z < size; z++) {
-            if (x != 0 && x != size - 1 && y != 0 && y != size - 1 && z != 0 && z != size - 1) continue;
-            pos.set(minX + x, minY + y, minZ + z);
-            if (!level.hasChunkAt(pos)) { complete = false; continue; }
-            if (level.getBlockState(pos).getBlock() instanceof IBlockPressureChamber)
-                limit = (float) Math.min(limit, rate(level.getBlockEntity(pos), "pressure_envelope"));
-        }
-        return complete ? limit : Math.min(limit, previous);
     }
 }

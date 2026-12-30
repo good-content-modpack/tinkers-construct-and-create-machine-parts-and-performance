@@ -29,10 +29,28 @@ import slimeknights.tconstruct.library.tools.part.ToolPartItem;
 public final class Wave2PowergridEmptyCircuitTests {
     private Wave2PowergridEmptyCircuitTests() {}
 
+    @GameTest(template = "empty")
+    public static void electricDrivePaysForWork(GameTestHelper helper) {
+        var recipe = helper.getLevel().getRecipeManager().byKey(new ResourceLocation("powergrid:mechanical_crafting/electric_motor")).orElseThrow();
+        helper.assertTrue(recipe instanceof com.goodcontent.machineparts.integration.powergrid.PowergridMechanicalRecipe,
+            "Electric motor lost fitted mechanical assembly");
+        var inputs = recipe.getIngredients();
+        for (var entry : java.util.Map.of("powergrid:copper_coil", 6, "powergrid:magnet", 4, "create:precision_mechanism", 1).entrySet()) {
+            var stack = new ItemStack(item(entry.getKey()));
+            helper.assertTrue(inputs.stream().filter(i -> i.test(stack)).count() == entry.getValue(),
+                "Incorrect motor cost: " + entry.getKey());
+        }
+        double torque = org.patryk3211.powergrid.collections.ModdedConfigs.server().kinetics.torqueForStress.getF();
+        double watts = 1024 * torque * Math.pow(Math.PI / 30, 2);
+        double output = org.patryk3211.powergrid.kinetics.motor.ElectricMotorBlockEntity.calculateSpeed(watts, torque);
+        helper.assertTrue(output > 910 && output < 922, "Ideal electrical round trip must stay just below 90%: " + output);
+        helper.succeed();
+    }
+
     private static Item item(String id) { return ForgeRegistries.ITEMS.getValue(new ResourceLocation(id)); }
 
     private static ItemStack prepare(GameTestHelper helper, String slabId) {
-        var id = new ResourceLocation("kubejs:powergrid_cutting/prepare/" + slabId.replace(':', '_').replace('/', '_'));
+        var id = new ResourceLocation("kubejs:powergrid_cutting/prepare/" + slabId.replace(':', '/'));
         var found = helper.getLevel().getRecipeManager().byKey(id).orElseThrow();
         helper.assertTrue(found instanceof CraftingRecipe, "Loaded same-species slab preparation absent: " + id);
         var craft = (CraftingRecipe) found;

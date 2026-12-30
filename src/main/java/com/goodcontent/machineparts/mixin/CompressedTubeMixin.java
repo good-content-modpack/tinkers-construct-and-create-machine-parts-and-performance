@@ -8,14 +8,12 @@ import com.goodcontent.machineparts.persistence.SettingsNbt;
 import com.lgmrszd.compressedcreativity.blocks.bracketed_pressure_tube.BracketedPressureTubeBlock;
 import com.lgmrszd.compressedcreativity.blocks.bracketed_pressure_tube.BracketedPressureTubeBlockEntity;
 import com.lgmrszd.compressedcreativity.index.CCMisc;
-import me.desht.pneumaticcraft.api.pressure.PressureTier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -24,24 +22,9 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.item.ItemStack;
 import java.util.Optional;
 
-/** Retain the original PNC tier and pressure network; only constrain the crafted tube's safe limit. */
+/** Preserve crafted tube identity across bracket operations. Only PNCR sets safety limits. */
 public final class CompressedTubeMixin {
     private CompressedTubeMixin() {}
-    @Mixin(value = BracketedPressureTubeBlockEntity.class, remap = false)
-    public abstract static class NativeTube {
-        @ModifyArg(method = "<init>(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lme/desht/pneumaticcraft/api/pressure/PressureTier;I)V",
-            at = @At(value = "INVOKE", target = "Lme/desht/pneumaticcraft/api/tileentity/IAirHandlerMachineFactory;createAirHandler(Lme/desht/pneumaticcraft/api/pressure/PressureTier;I)Lme/desht/pneumaticcraft/api/tileentity/IAirHandlerMachine;"), index = 0)
-        private PressureTier manufacturing$boundedTier(PressureTier original) {
-            return new PressureTier() {
-                private float factor() {
-                    var variant = CompressedVariant.get(NativeTube.this);
-                    return (float) Math.min(1, variant == null ? 1 : variant.property("pressure_envelope"));
-                }
-                @Override public float getDangerPressure() { return original.getDangerPressure() * factor(); }
-                @Override public float getCriticalPressure() { return original.getCriticalPressure() * factor(); }
-            };
-        }
-    }
     @Mixin(value = BracketedPressureTubeBlock.class, remap = false)
     public abstract static class BracketApplication {
         @Unique private static final ThreadLocal<MachineSettings> manufacturing$beforeRemoval = new ThreadLocal<>();

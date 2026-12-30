@@ -42,6 +42,8 @@ public final class ManufacturingTooltips {
                 entry.getKey(), entry.getValue()).withStyle(ChatFormatting.GRAY)));
         settings.properties().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
             String property = entry.getKey();
+            // Retain fitted tube/chamber metadata for drops and schematics, not as a safety rating.
+            if (property.equals("pressure_envelope") || property.equals("thermal_envelope")) return;
             String value = String.format(java.util.Locale.ROOT, "%.2f", entry.getValue());
             // A loose component has no stress cost of its own. This is its saved rating,
             // not a claim about a future kinetic network or a live material reevaluation.

@@ -15,7 +15,7 @@ import com.goodcontent.machineparts.integration.powergrid.PowergridMotorCoil;
     "org.patryk3211.powergrid.kinetics.motor.ConstantSpeedMotorBlockEntity"
 }, remap = false)
 public abstract class PowergridMotorLeverageMixin implements PowergridMotorCoil {
-    @Shadow private ElectricWire coil;
+    @Shadow(remap = false) private ElectricWire coil;
     @Override public void manufacturing$setMotorResistance(float resistance) {
         if (coil != null) coil.setResistance(resistance);
     }

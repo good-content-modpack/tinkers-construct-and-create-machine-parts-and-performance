@@ -31,6 +31,24 @@ import java.util.Map;
 @PrefixGameTestTemplate(false)
 public final class Wave2PneuProcessEngineTests {
     private static final String ID = "compressedcreativity:compressed_air_engine";
+
+    @GameTest(template = "wave2_pneu_process_workshop", timeoutTicks = 60)
+    public static void fluxCompressionPaysForAir(GameTestHelper helper) {
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ForgeRegistries.BLOCKS.getValue(new ResourceLocation("pneumaticcraft:flux_compressor")));
+        var compressor = (me.desht.pneumaticcraft.common.block.entity.FluxCompressorBlockEntity) helper.getBlockEntity(pos);
+        var energy = compressor.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ENERGY)
+            .orElseThrow(() -> new AssertionError("Flux compressor FE input absent"));
+        var tank = compressor.getCapability(PNCCapabilities.AIR_HANDLER_MACHINE_CAPABILITY)
+            .orElseThrow(() -> new AssertionError("Flux compressor air absent"));
+        int paid = energy.receiveEnergy(100000, false);
+        helper.runAfterDelay(15, () -> {
+            int spent = paid - energy.getEnergyStored();
+            helper.assertTrue(tank.getAir() > 0 && spent >= 216L * tank.getAir(),
+                "Flux compressor failed to pay for its air: " + spent + " FE, " + tank.getAir() + " mL");
+            helper.succeed();
+        });
+    }
     /** Synthetic numerical boundary, not a claim of obtainable 1.5-rated parts. */
     private static MachineSettings boundary(double rating) {
         var numeric = new NumericInputs("machine_parts:compressedcreativity/conversion",
@@ -85,6 +103,29 @@ public final class Wave2PneuProcessEngineTests {
             "Above-cap rating reduced native air cost at unchanged 256 RPM");
         helper.assertTrue(lowCost > 0 && lowCost < baselineCost,
             "Lower work setting failed to lower both RPM and matching air use");
+        var drive = (com.goodcontent.machineparts.integration.compressed.AirDrive) nativeEngine;
+        float initial = nativeEngine.calculateAddedStressCapacity();
+        drive.manufacturing$adjust(false);
+        float forward = nativeEngine.getGeneratedSpeed();
+        helper.assertTrue(Math.abs(forward) == 128 && nativeEngine.calculateAddedStressCapacity() == 2 * initial,
+            "Medium displacement must trade speed for torque at fixed SU");
+        drive.manufacturing$adjust(true);
+        helper.assertTrue(nativeEngine.getGeneratedSpeed() == -forward, "Reversal lost the target RPM");
+        var saved = nativeEngine.saveWithoutMetadata();
+        drive.manufacturing$adjust(false);
+        helper.assertTrue(Math.abs(nativeEngine.getGeneratedSpeed()) == 64 && nativeEngine.calculateAddedStressCapacity() == 4 * initial,
+            "Heavy displacement must not increase peak power");
+        nativeEngine.load(saved);
+        helper.assertTrue(drive.manufacturing$setting() == -128, "Drive setting failed to survive reload");
+        var tank = air(nativeEngine);
+        tank.setPressure(2);
+        nativeEngine.tick();
+        int stopped = tank.getAir();
+        for (int tick = 0; tick < 20; tick++) nativeEngine.tick();
+        helper.assertTrue(nativeEngine.getGeneratedSpeed() == 0 && tank.getAir() == stopped, "Stopped motor bled the line");
+        tank.setPressure(4);
+        nativeEngine.tick();
+        helper.assertTrue(nativeEngine.getGeneratedSpeed() == -forward, "Motor failed to restart at selected speed");
         helper.succeed();
     }
 

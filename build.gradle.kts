@@ -251,9 +251,9 @@ val baseNativeTestCount = when (nativeProfile) {
     "core" -> if (withCreate) 24 else 12
     "create" -> 38
     "create_bumblezone" -> 39
-    "create_powergrid" -> 40
+    "create_powergrid" -> 41
     "fluids" -> 32
-    "pneu" -> 47
+    "pneu" -> 48
     "catalogue" -> 24
     else -> error("Unknown native profile")
 }

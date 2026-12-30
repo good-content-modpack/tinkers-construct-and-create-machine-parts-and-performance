@@ -383,7 +383,7 @@ public final class Wave2FluidsHeatPipeTests {
         var pipe = (HeatPipeBlockEntity) helper.getBlockEntity(pos);
         helper.assertTrue(pipe.transferRatio() == .75f && pipe.envelopeRatio() == .75f,
             "Industrial Heat listener did not apply baked rock thermal settings");
-        helper.assertTrue(pipe.maxHeat() == .75f * (float) HeatSyncConfig.INSTANCE.pipeMaxHeat(),
+        helper.assertTrue(pipe.maxHeat() == (float) HeatSyncConfig.INSTANCE.pipeMaxHeat(),
             "Rated pipe buffer did not preserve native capacity ceiling");
         pipe.setHeat(250f);
         var restored = pipe.getType().create(pipe.getBlockPos(), pipe.getBlockState());

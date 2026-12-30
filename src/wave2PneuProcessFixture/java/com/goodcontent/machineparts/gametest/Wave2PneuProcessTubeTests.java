@@ -63,15 +63,15 @@ public final class Wave2PneuProcessTubeTests {
         // Pack wood has no head; pinned flint head durability 85 vs iron 250
         // yields a real bounded 0.75 pressure envelope on the consumed plate.
         grid.setItem(0, ((ToolPartItem) part).withMaterial(new MaterialId("tconstruct:flint")));
-        for (int slot : new int[]{1, 2}) {
+        for (int slot : new int[]{1, 2, 3}) {
             var available = recipe.getIngredients().get(slot).getItems();
             helper.assertTrue(available.length > 0, "Native tube construction ingredient absent: " + slot);
             grid.setItem(slot, available[0].copy());
         }
         helper.assertTrue(recipe.matches(grid, helper.getLevel()), "Native tube construction rejected eligible flint plate");
         var source = recipe.assemble(grid, helper.getLevel().registryAccess());
-        helper.assertTrue(source.getCount() == 8 && SettingsNbt.read(source.getTag(), TUBE.toString()) != null,
-            "Native eight-tube yield or baked pressure setting lost");
+        helper.assertTrue(source.getCount() == 16 && SettingsNbt.read(source.getTag(), TUBE.toString()) != null,
+            "Pack sixteen-tube yield or baked construction data lost");
         var pos = helper.absolutePos(new BlockPos(2, 2, 2));
         helper.assertTrue(((BlockItem) source.getItem()).place(new DirectionalPlaceContext(helper.getLevel(), pos,
             Direction.WEST, source.copy(), Direction.UP)).consumesAction(), "PNCR tube placement failed");
@@ -86,6 +86,9 @@ public final class Wave2PneuProcessTubeTests {
         helper.getLevel().setBlock(pos, state, 2);
         var inputAir = original.getCapability(PNCCapabilities.AIR_HANDLER_MACHINE_CAPABILITY)
             .orElseThrow(() -> new AssertionError("Native PNCR tube air handler missing"));
+        inputAir.tick(original);
+        helper.assertTrue(inputAir.getDangerPressure() == 5f && inputAir.getCriticalPressure() == 7f,
+            "Fitted flint tube must use the native tier-one safety limits after ticking");
         inputAir.addAir(inputAir.getVolume() / 2);
         int beforeAir = inputAir.getAir();
         var player = net.minecraftforge.common.util.FakePlayerFactory.get(helper.getLevel(),
@@ -102,6 +105,8 @@ public final class Wave2PneuProcessTubeTests {
             "Native CC bracket dropped PNCR baked pressure rating");
         var bracketAir = converted.getCapability(PNCCapabilities.AIR_HANDLER_MACHINE_CAPABILITY)
             .orElseThrow(() -> new AssertionError("CC bracketed native air handler missing"));
+        helper.assertTrue(bracketAir.getDangerPressure() == 5f && bracketAir.getCriticalPressure() == 7f,
+            "Bracketed flint tube must retain native tier-one safety limits");
         helper.assertTrue(bracketAir.getAir() == beforeAir && bracketAir.getDangerPressure() <= inputAir.getDangerPressure(),
             "Bracketing lost stored air or raised native pressure danger limit");
         var clone = ((BracketedPressureTubeBlock) converted.getBlockState().getBlock())
