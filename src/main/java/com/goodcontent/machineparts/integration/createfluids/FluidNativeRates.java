@@ -43,8 +43,7 @@ public final class FluidNativeRates {
         for (boolean side : new boolean[]{false, true}) {
             var behaviour = basin.getTanks().get(side);
             if (behaviour != null) behaviour.forEach(segment ->
-                ((com.goodcontent.machineparts.mixin.createfluids.FluidCapacityMixins.BasinTankCapacity) (Object) segment)
-                    .manufacturing$resize(capacity));
+                ((BasinTankCapacity) (Object) segment).manufacturing$resize(capacity));
         }
     }
 }

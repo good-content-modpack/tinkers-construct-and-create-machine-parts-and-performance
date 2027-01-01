@@ -2,6 +2,7 @@ package com.goodcontent.machineparts.mixin.createfluids;
 
 import com.goodcontent.machineparts.integration.createfluids.FluidNativeRates;
 import com.goodcontent.machineparts.integration.createfluids.BasinCapacityState;
+import com.goodcontent.machineparts.integration.createfluids.BasinTankCapacity;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.fluid.SmartFluidTankBehaviour;
@@ -17,7 +18,6 @@ import org.spongepowered.asm.mixin.Unique;
 
 public final class FluidCapacityMixins {
     private FluidCapacityMixins() {}
-    public interface BasinTankCapacity { void manufacturing$resize(Integer capacity); }
     @Mixin(value = SmartFluidTankBehaviour.TankSegment.class, remap = false)
     public abstract static class TankSegmentCapacity implements BasinTankCapacity {
         @Shadow protected SmartFluidTank tank;
